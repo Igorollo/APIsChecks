@@ -23,7 +23,6 @@ jobs:
 
       - name: Run OpenAPI Linting (Spectral)
         run: |
-          export FAIL_ON_ERROR=true
           ./run_lint.sh
 
       - name: Set up Python

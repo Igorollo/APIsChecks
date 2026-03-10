@@ -1,0 +1,58 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "Dummy Violations Spec",
+        "version": "1.0.0",
+        "description": "This is a deliberately malformed OpenAPI spec designed to trigger every custom Agentic Readiness rule in .spectral.yaml."
+    },
+    "paths": {
+        "/test": {
+            "post": {
+                "operationId": "thisOperationIdIsWayTooLongAndExceedsFiftyCharactersForSure",
+                "summary": "Trigger all rules",
+                "description": "This description is intentionally made excessively long so that it exceeds the two hundred character limit imposed by the agent-description-max-length Spectral rule. We need to keep writing filler text to absolutely guarantee it crosses the threshold boundary.",
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

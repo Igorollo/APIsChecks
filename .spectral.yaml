@@ -1,0 +1,102 @@
+extends: "spectral:oas"
+
+rules:
+  # ── Agentic Readiness Rules ──────────────────────────────────────────────
+
+  # 1. operationId must stay short to avoid token burn
+  agent-operationid-max-length:
+    description: "operationId exceeds 50 characters — causes unnecessary LLM token burn."
+    given: "$.paths.*[*].operationId"
+    severity: error
+    then:
+      function: length
+      functionOptions:
+        max: 50
+
+  # 2. Descriptions must stay concise to avoid context-window bloat
+  agent-description-max-length:
+    description: "description exceeds 200 characters — causes LLM context-window bloat."
+    given: "$..description"
+    severity: error
+    then:
+      function: length
+      functionOptions:
+        max: 200
+
+  # 3. Parameters must have enum or example so agents don't hallucinate values
+  agent-parameter-enum-or-example:
+    description: "Parameter lacks enum or example — agents will guess wildly without them."
+    given: "$.paths.*.*.parameters[*]"
+    severity: error
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: ["enum"]
+            - required: ["example"]
+            - required: ["schema"]
+              properties:
+                schema:
+                  anyOf:
+                    - required: ["enum"]
+                    - required: ["example"]
+                    - required: ["examples"]
+
+  # 3b. Same rule for component-level reusable parameters ($ref'd)
+  agent-component-parameter-enum-or-example:
+    description: "Reusable parameter lacks enum or example — agents will guess wildly."
+    given: "$.components.parameters[*]"
+    severity: error
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: ["enum"]
+            - required: ["example"]
+            - required: ["schema"]
+              properties:
+                schema:
+                  anyOf:
+                    - required: ["enum"]
+                    - required: ["example"]
+                    - required: ["examples"]
+
+  # 4. No inline schemas in request bodies — must use $ref
+  agent-no-inline-request-schema:
+    description: "Inline request body schema detected — use $ref to a component instead."
+    given: "$.paths.*.*.requestBody.content.*.schema"
+    severity: error
+    then:
+      field: "$ref"
+      function: truthy
+
+  # 4b. No inline schemas in responses — must use $ref
+  agent-no-inline-response-schema:
+    description: "Inline response schema detected — use $ref to a component instead."
+    given: "$.paths.*.*.responses.*.content.*.schema"
+    severity: error
+    then:
+      field: "$ref"
+      function: truthy
+
+  # ── Additional Agent-Friendly Rules ──────────────────────────────────────
+
+  # Every parameter must have a description so the agent understands its purpose
+  agent-require-parameter-description:
+    description: "Parameter is missing a description — agents need this to understand its purpose."
+    given: "$.paths.*[*].parameters[*]"
+    severity: error
+    then:
+      field: description
+      function: truthy
+
+  # Schema properties should have descriptions to prevent hallucinated payloads
+  agent-require-property-description:
+    description: "Schema property is missing a description — may cause hallucinated payloads."
+    given: "$.components.schemas..properties.*"
+    severity: warn
+    then:
+      field: description
+      function: truthy

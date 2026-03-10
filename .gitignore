@@ -1,0 +1,36 @@
+# ── Python ──────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# ── Virtual environment ────────────────
+.venv/
+venv/
+env/
+
+# ── Secrets ─────────────────────────────
+keys.env
+.env
+
+# ── Generated outputs ──────────────────
+traces/
+specs/sliced/
+lint_results.csv
+
+# ── IDE / OS ────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Testing ─────────────────────────────
+.pytest_cache/

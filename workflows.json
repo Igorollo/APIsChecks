@@ -1,0 +1,43 @@
+[
+  {
+    "api_name": "Stripe",
+    "spec_file": "spec3_stripe.json",
+    "prompt": "Search for all customers whose email matches 'test@example.com' using the Search API. If zero results are returned, stop and report 'customer not found'. If multiple customers match, use the one with the earliest 'created' timestamp. Using that customer's ID, create a new charge of $50.00 USD with the description 'Agentic test charge'. If the charge status is 'succeeded', immediately issue a full refund for that charge. Return the final refund object including its status.",
+    "allowed_endpoints": [
+      "/v1/customers/search",
+      "/v1/customers/{customer}",
+      "/v1/charges",
+      "/v1/refunds"
+    ]
+  },
+  {
+    "api_name": "Notion",
+    "spec_file": "openapi_notion.json",
+    "prompt": "Use the search endpoint with a 'database' filter to find all databases. Filter the results client-side to locate one whose title matches 'Project Tracker'. If no database with that exact name exists, stop and report an error. Once found, retrieve the database metadata using its ID to confirm it is accessible and inspect its schema properties. Then create a new page in that database with the 'Name' property set to 'New Task'. After the page is created, use the returned page ID as the block_id to append a to_do block as a child with the rich_text set to 'Initial setup' and checked set to false. Return the block append response.",
+    "allowed_endpoints": [
+      "/v1/search",
+      "/v1/databases/{database_id}",
+      "/v1/pages",
+      "/v1/blocks/{block_id}/children"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Search for a contact with the email 'user@demo.com' using the contacts search endpoint. If zero results, stop and report 'contact not found'. If found, take the contact's ID and retrieve their full profile via the single-contact endpoint. Then use the conversations search endpoint to find all conversations where 'contact_id' equals that ID. If the first page returns a 'next' cursor, paginate to retrieve the second page as well. Return the total count of conversations found across both pages.",
+    "allowed_endpoints": [
+      "/contacts/search",
+      "/contacts/{contact_id}",
+      "/conversations/search"
+    ]
+  },
+  {
+    "api_name": "RapidAPI_IPGeolocation",
+    "spec_file": "ipgeolocation.api.yaml",
+    "prompt": "Look up the geolocation data for IP address '8.8.8.8'. Inspect the 'country_code2' field in the response. If the country code is 'US', proceed to do a bulk lookup for the IPs '1.1.1.1' and '8.8.4.4' and return both results. If the country code is anything other than 'US', do NOT perform the bulk lookup — instead, return only the single-IP result with a note stating the country name.",
+    "allowed_endpoints": [
+      "/v3/ipgeo",
+      "/v3/ipgeo-bulk"
+    ]
+  }
+]

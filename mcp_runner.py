@@ -253,7 +253,7 @@ async def run_workflow(
     def parse_auth(spec: dict):
         schemes = spec.get("components", {}).get("securitySchemes", {})
         if not schemes: 
-            return None, "none", None
+            return None, None
         sc_name = list(schemes.keys())[0]
         for name in schemes:
             if name.lower() == "bearerauth" or schemes[name].get("scheme", "").lower() == "bearer":

@@ -496,15 +496,20 @@ def run(traces_dir: Path | None = None, output_path: Path | None = None) -> list
     Returns the list of APIReport objects for programmatic use.
     """
     traces_dir = traces_dir or TRACES_DIR
-    output_path = output_path or (traces_dir / REPORT_FILENAME)
 
     if not traces_dir.exists():
-        print(f"ERROR: traces directory '{traces_dir}' not found.")
+        print(f"ERROR: traces path '{traces_dir}' not found.")
         sys.exit(1)
 
-    trace_files = sorted(traces_dir.glob("*_trace.jsonl"))
+    if traces_dir.is_file():
+        trace_files = [traces_dir]
+        output_path = output_path or (traces_dir.parent / REPORT_FILENAME)
+    else:
+        trace_files = sorted(traces_dir.glob("*_trace.jsonl"))
+        output_path = output_path or (traces_dir / REPORT_FILENAME)
+
     if not trace_files:
-        print(f"ERROR: no *_trace.jsonl files found in '{traces_dir}'.")
+        print(f"ERROR: no trace files found for '{traces_dir}'.")
         sys.exit(1)
 
     reports: list[APIReport] = []
@@ -533,4 +538,10 @@ def run(traces_dir: Path | None = None, output_path: Path | None = None) -> list
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+    parser = argparse.ArgumentParser(description="Agentic Readiness Evaluation Script")
+    parser.add_argument("--trace", type=Path, help="Path to traces directory or specific trace file")
+    parser.add_argument("--out", type=Path, help="Path to save the generated report PDF")
+    
+    args = parser.parse_args()
+    run(traces_dir=args.trace, output_path=args.out)

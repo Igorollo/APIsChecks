@@ -1,0 +1,23 @@
+[project]
+name = "check-apis"
+version = "0.1.0"
+description = "Agentic Readiness API Auditing Pipeline"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "requests",
+    "httpx",
+    "pytest",
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+    "mcp[cli]",
+    "mcp-openapi-proxy",
+    "openai",
+    "python-dotenv",
+    "PyYAML",
+]
+
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"

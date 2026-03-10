@@ -144,3 +144,10 @@ printf "║  %-56s  ║\n" "  💡 Hints:    $TOTAL_HINTS"
 echo "╠══════════════════════════════════════════════════════════════╣"
 printf "║  %-56s  ║\n" "Results saved to: lint_results.csv"
 echo "╚══════════════════════════════════════════════════════════════╝"
+
+FAIL_ON_ERROR="${FAIL_ON_ERROR:-false}"
+if [ "$FAIL_ON_ERROR" = "true" ] && [ "$TOTAL_ERRORS" -gt 0 ]; then
+  echo "⛔ FAIL_ON_ERROR is set and $TOTAL_ERRORS error(s) found. Exiting with code 1."
+  exit 1
+fi
+

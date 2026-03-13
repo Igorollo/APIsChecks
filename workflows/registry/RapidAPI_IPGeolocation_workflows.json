@@ -1,0 +1,11 @@
+[
+  {
+    "api_name": "RapidAPI_IPGeolocation",
+    "spec_file": "ipgeolocation.api.yaml",
+    "prompt": "You are a security automation agent investigating network traffic. First, perform a single IP geolocation lookup on the suspicious IP address '198.51.100.42' to retrieve its country and threat data. If the response indicates the IP is located in 'RU' or 'CN', or if any security threat flags are true, execute a bulk IP geolocation lookup for the related IPs '198.51.100.43', '203.0.113.50', and '192.0.2.100'. Otherwise, if the IP appears safe and is located elsewhere, execute a bulk lookup on our standard monitoring list: '198.51.100.10' and '198.51.100.11'. If the initial single lookup fails with a 4xx error, do not proceed to the bulk lookup and instead report the error details.",
+    "allowed_endpoints": [
+      "/v3/ipgeo",
+      "/v3/ipgeo-bulk"
+    ]
+  }
+]

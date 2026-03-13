@@ -1,0 +1,18 @@
+repos:
+  # Block common secret patterns via detect-secrets
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.4.0
+    hooks:
+      - id: detect-secrets
+        args: ['--baseline', '.secrets.baseline']
+        exclude: 'keys\.env\.example'
+
+  # Custom check: block keys.env and known key patterns
+  - repo: local
+    hooks:
+      - id: check-no-secrets
+        name: Block API secrets from commits
+        entry: python pipeline/check_no_secrets.py
+        language: python
+        pass_filenames: true
+        types: [text]

@@ -13,6 +13,7 @@ import pytest
 
 from ax_grader import (
     detect_hallucination_loops,
+    detect_max_iterations,
     detect_pagination_traps,
     detect_payload_crashes,
     grade_trace,
@@ -218,7 +219,7 @@ class TestScoring:
         assert report.status == "completed"
 
     def test_hallucination_loop_deducts_20(self):
-        """One hallucination loop → score 80."""
+        """One hallucination loop → score 60 (hallucination −20 + zero_data −20)."""
         events = [
             {"step": 0, "type": "tools_discovered", "api_name": "Test", "tools": ["search"]},
         ]
@@ -227,11 +228,11 @@ class TestScoring:
             events.append(_tool_result(i, "search", {"q": "same"}, "400 Client Error: Bad Request"))
         events.append({"step": 4, "type": "hard_stop", "api_name": "Test"})
         report = grade_trace(events, "Test")
-        assert report.score == 80
+        assert report.score == 60  # 100 - 20 (halluc) - 20 (zero_data)
         assert report.status == "hard_stop"
 
     def test_combined_penalties_stack(self):
-        """Hallucination (−20) + crash (−10) → score 70."""
+        """Hallucination (−20) + crash (−10) + zero_data (−20) → score 50."""
         events = [
             {"step": 0, "type": "tools_discovered", "api_name": "Test", "tools": ["search"]},
             # Payload crash
@@ -246,7 +247,7 @@ class TestScoring:
             _tool_result(4, "search", {"q": "x"}, "400 Client Error: Bad Request"),
         ]
         report = grade_trace(events, "Test")
-        assert report.score == 70   # 100 - 20 - 10
+        assert report.score == 50   # 100 - 20 - 10 - 20
 
     def test_score_clamps_to_zero(self):
         """Enough penalties to go below 0 → clamped at 0."""
@@ -290,3 +291,74 @@ class TestLoadTrace:
         loaded = load_trace(path)
         assert len(loaded) == 2
         assert loaded[0]["type"] == "a"
+
+
+# ── Test: Max Iterations Detection ───────────────────────────────────────────
+
+class TestMaxIterations:
+    def test_detects_max_iterations(self):
+        """A trace with max_iterations event → 1 violation."""
+        events = [
+            {"step": 30, "type": "max_iterations", "api_name": "TestAPI"},
+        ]
+        violations = detect_max_iterations(events)
+        assert len(violations) == 1
+        assert violations[0].penalty_type == "max_iterations"
+        assert violations[0].points == 50
+        assert violations[0].step == 30
+
+    def test_no_violation_without_max_iterations(self):
+        """A normal trace with final_answer → no max_iterations violation."""
+        events = [
+            _llm_call(1, [_tc("search", {"q": "test"})]),
+            _tool_result(1, "search", {"q": "test"}, '{"results": []}', is_error=False),
+            {"step": 2, "type": "final_answer", "api_name": "TestAPI", "answer": "Done."},
+        ]
+        violations = detect_max_iterations(events)
+        assert len(violations) == 0
+
+    def test_max_iterations_score_deducts_50(self):
+        """Scoring: a run hitting max_iterations should get ≤ 50."""
+        events = [
+            {"step": 0, "type": "tools_discovered", "api_name": "Test", "tools": ["search"]},
+            _llm_call(1, [_tc("search", {"q": "test"})]),
+            _tool_result(1, "search", {"q": "test"}, '{"results": []}', is_error=False),
+            {"step": 30, "type": "max_iterations", "api_name": "Test"},
+        ]
+        report = grade_trace(events, "Test")
+        assert report.score == 50
+        assert report.status == "max_iterations"
+        assert any(v.penalty_type == "max_iterations" for v in report.violations)
+
+    def test_max_iterations_plus_other_penalties(self):
+        """max_iterations (−50) + payload crash (−10) → score 40."""
+        events = [
+            {"step": 0, "type": "tools_discovered", "api_name": "Test", "tools": ["s"]},
+            _llm_call(1, [{"name": "s", "arguments": "{bad json"}]),
+            _tool_result(1, "s", {}, '{"ok": true}', is_error=False),
+            {"step": 30, "type": "max_iterations", "api_name": "Test"},
+        ]
+        report = grade_trace(events, "Test")
+        assert report.score == 40   # 100 - 50 - 10
+
+
+# ── Test: Token Tracking ────────────────────────────────────────────────────
+
+class TestTokenTracking:
+    def test_tokens_accumulated(self):
+        """Token usage from llm_call events should be summed in report."""
+        events = [
+            {"step": 0, "type": "tools_discovered", "api_name": "Test", "tools": ["s"]},
+            {"step": 1, "type": "llm_call", "api_name": "Test", "model": "test",
+             "finish_reason": "tool_calls", "total_tokens": 500,
+             "tool_calls": [{"name": "s", "arguments": "{}"}]},
+            _tool_result(1, "s", {}, '{"ok": true}', is_error=False),
+            {"step": 2, "type": "llm_call", "api_name": "Test", "model": "test",
+             "finish_reason": "stop", "total_tokens": 800,
+             "assistant_text": "Done."},
+            {"step": 2, "type": "final_answer", "api_name": "Test", "answer": "Done."},
+        ]
+        report = grade_trace(events, "Test")
+        assert report.total_tokens == 1300
+        assert report.score == 100
+

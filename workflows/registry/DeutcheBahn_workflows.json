@@ -1,0 +1,42 @@
+[
+  {
+    "api_name": "DeutcheBahn",
+    "spec_file": "Timetables-1.0.274.yaml",
+    "prompt": "Start by searching for a station using the pattern 'Berlin' to retrieve its evaNo (station ID). If the search returns no results, halt the execution and report the error. Otherwise, take the first evaNo from the results and query the planned timetable for today's date in YYMMDD format and hour '12'. After retrieving the planned schedule, check for any recent changes using the recent changes endpoint for that same evaNo. If recent changes exist, summarize the delays or track alterations; otherwise, confirm the planned schedule is running exactly on time.",
+    "allowed_endpoints": [
+      "/station/{pattern}",
+      "/plan/{evaNo}/{date}/{hour}",
+      "/rchg/{evaNo}"
+    ]
+  },
+  {
+    "api_name": "DeutcheBahn",
+    "spec_file": "Timetables-1.0.274.yaml",
+    "prompt": "Your task is to audit the upcoming disruptions for the station matching the pattern 'HamburgHbf'. First, retrieve the station details to extract the evaNo. Next, query all known changes for this evaNo to get a comprehensive view of disruptions. If the known changes endpoint returns an error or an empty list, fallback to querying the recent changes endpoint to see if any immediate short-term changes have occurred. Compile a list of affected train IDs (e.g., train 'ICE 1001') from whichever endpoint returns data, or report 'No disruptions found' if both are completely clear.",
+    "allowed_endpoints": [
+      "/station/{pattern}",
+      "/fchg/{evaNo}",
+      "/rchg/{evaNo}"
+    ]
+  },
+  {
+    "api_name": "DeutcheBahn",
+    "spec_file": "Timetables-1.0.274.yaml",
+    "prompt": "Assume a passenger is traveling through a station matching 'Berlin' on today's date in YYMMDD format at hour '10'. First, look up the station pattern to resolve the exact evaNo. Then, fetch the planned hourly time slice data for that station, date, and hour. Once you have the baseline plan, fetch all known changes for the same station. Cross-reference the planned data with the full known changes to identify if any trains scheduled in that specific hour have been canceled or delayed. If a cancellation is found, note the replacement track if provided; otherwise, state that the passenger needs to seek alternative transport.",
+    "allowed_endpoints": [
+      "/station/{pattern}",
+      "/plan/{evaNo}/{date}/{hour}",
+      "/fchg/{evaNo}"
+    ]
+  },
+  {
+    "api_name": "DeutcheBahn",
+    "spec_file": "Timetables-1.0.274.yaml",
+    "prompt": "You are a travel assistant agent. First, search for the train station matching the pattern 'Hamburg' to find its station ID (evaNo). If multiple stations are returned, select the one named exactly 'Hamburg Hbf'; if 'Hamburg Hbf' is not found, gracefully fall back to the first station in the list. Next, retrieve the planned timetable data for this station on today's date in YYMMDD format for hour '10'. Finally, fetch all known changes for the same station. Compare the planned data with the known changes: if there are any delays or track alterations reported for trains in that hour, summarize the affected trains. Otherwise, report that all trains for that hour are running exactly as planned.",
+    "allowed_endpoints": [
+      "/station/{pattern}",
+      "/plan/{evaNo}/{date}/{hour}",
+      "/fchg/{evaNo}"
+    ]
+  }
+]

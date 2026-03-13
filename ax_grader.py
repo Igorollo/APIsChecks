@@ -32,6 +32,8 @@ REPORT_FILENAME = "agentic_readiness_report.pdf"
 PENALTY_HALLUCINATION_LOOP = 20
 PENALTY_PAGINATION_TRAP = 15
 PENALTY_PAYLOAD_CRASH = 10
+PENALTY_ZERO_DATA_SUCCESS = 20
+PENALTY_MAX_ITERATIONS = 50
 
 # Keys in API responses that signal pagination is available.
 PAGINATION_KEYS = {
@@ -60,6 +62,7 @@ class APIReport:
     violations: list[Violation] = field(default_factory=list)
     total_calls: int = 0
     total_errors: int = 0
+    total_tokens: int = 0
     stuck_endpoint: str | None = None   # tool with most errors
     status: str = "unknown"
     error_counter: dict[str, int] = field(default_factory=lambda: Counter())
@@ -306,41 +309,139 @@ def _truncate(s: str, max_len: int = 80) -> str:
     return s if len(s) <= max_len else s[: max_len - 3] + "..."
 
 
+def detect_zero_data_success(events: list[dict]) -> list[Violation]:
+    """
+    Detect Zero Data Success: the LLM made tool calls, but NONE of them
+    returned a successful (is_error=False) and non-empty payload.
+    """
+    violations: list[Violation] = []
+
+    tool_results = [ev for ev in events if ev.get("type") == "tool_result"]
+    if not tool_results:
+        return violations
+
+    for ev in tool_results:
+        if not ev.get("is_error", False):
+            payload = ev.get("response_payload", "")
+            if isinstance(payload, str):
+                payload_str = payload.strip()
+            else:
+                try:
+                    payload_str = json.dumps(payload).strip()
+                except Exception:
+                    payload_str = str(payload).strip()
+
+            if payload_str and payload_str not in ("{}", "[]", "null", '""'):
+                return violations
+
+    violations.append(Violation(
+        penalty_type="zero_data_success",
+        points=PENALTY_ZERO_DATA_SUCCESS,
+        tool_name="multiple",
+        step=None,
+        detail="Zero Data Success: All tool calls failed or returned empty payloads.",
+    ))
+
+    return violations
+
+
+def detect_max_iterations(events: list[dict]) -> list[Violation]:
+    """
+    Detect Max Iterations: the agent exhausted its iteration budget
+    without producing a final answer. This indicates the agent got
+    stuck (e.g. in a search loop) and could not complete the task.
+    """
+    violations: list[Violation] = []
+
+    for ev in events:
+        if ev.get("type") == "max_iterations":
+            step = ev.get("step", None)
+            violations.append(Violation(
+                penalty_type="max_iterations",
+                points=PENALTY_MAX_ITERATIONS,
+                tool_name="agent",
+                step=step,
+                detail=(
+                    f"Agent exhausted iteration budget at step {step} "
+                    f"without producing a final answer"
+                ),
+            ))
+
+    return violations
+
+
 # ── Scoring Engine ───────────────────────────────────────────────────────────
 
 def grade_trace(events: list[dict], api_name: str) -> APIReport:
-    """Run all detectors on a trace and compute the final score."""
+    """Run all detectors on a trace, split by run_id, and compute the final averaged score."""
     report = APIReport(api_name=api_name)
 
-    # Gather stats
-    tool_results = [e for e in events if e.get("type") == "tool_result"]
-    report.total_calls = len(tool_results)
-    report.total_errors = sum(1 for e in tool_results if e.get("is_error"))
+    # Group events by run_id
+    from collections import defaultdict
+    runs = defaultdict(list)
+    for ev in events:
+        rid = ev.get("run_id", "default")
+        runs[rid].append(ev)
 
-    # Count errors per endpoint
-    for e in tool_results:
-        if e.get("is_error"):
-            report.error_counter[e.get("tool_name", "unknown")] += 1
+    run_scores = []
+    
+    for rid, run_events in runs.items():
+        # Gather stats
+        tool_results = [e for e in run_events if e.get("type") == "tool_result"]
+        report.total_calls += len(tool_results)
+        report.total_errors += sum(1 for e in tool_results if e.get("is_error"))
+
+        # Accumulate token usage from LLM calls
+        for e in run_events:
+            if e.get("type") == "llm_call":
+                tokens = e.get("total_tokens")
+                if tokens and isinstance(tokens, (int, float)):
+                    report.total_tokens += int(tokens)
+
+        for e in tool_results:
+            if e.get("is_error"):
+                report.error_counter[e.get("tool_name", "unknown")] += 1
+
+        run_status = "unknown"
+        for e in run_events:
+            if e.get("type") == "hard_stop":
+                run_status = "hard_stop"
+                break
+            if e.get("type") == "max_iterations":
+                run_status = "max_iterations"
+                break
+            if e.get("type") == "final_answer":
+                run_status = "completed"
+
+        # Overall report status logic (worst status wins)
+        if run_status == "hard_stop":
+            report.status = "hard_stop"
+        elif run_status == "max_iterations" and report.status not in ("hard_stop",):
+            report.status = "max_iterations"
+        elif report.status not in ("hard_stop", "max_iterations") and run_status == "completed":
+            report.status = "completed"
+
+        # Detect
+        run_violations = []
+        run_violations.extend(detect_hallucination_loops(run_events))
+        run_violations.extend(detect_pagination_traps(run_events))
+        run_violations.extend(detect_payload_crashes(run_events))
+        run_violations.extend(detect_zero_data_success(run_events))
+        run_violations.extend(detect_max_iterations(run_events))
+
+        report.violations.extend(run_violations)
+
+        total_penalty = sum(v.points for v in run_violations)
+        run_score = max(0, 100 - total_penalty)
+        run_scores.append(run_score)
 
     if report.error_counter:
         report.stuck_endpoint = max(report.error_counter, key=report.error_counter.get)
 
-    # Determine status from trace
-    for e in events:
-        if e.get("type") == "hard_stop":
-            report.status = "hard_stop"
-            break
-        if e.get("type") == "final_answer":
-            report.status = "completed"
-
-    # Run detectors
-    report.violations.extend(detect_hallucination_loops(events))
-    report.violations.extend(detect_pagination_traps(events))
-    report.violations.extend(detect_payload_crashes(events))
-
-    # Calculate score
-    total_penalty = sum(v.points for v in report.violations)
-    report.score = max(0, 100 - total_penalty)
+    if run_scores:
+        report.score = sum(run_scores) // len(run_scores)
+    else:
+        report.score = 100
 
     return report
 
@@ -392,8 +493,8 @@ def generate_pdf(reports: list[APIReport], output_path: Path) -> Path:
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_fill_color(240, 240, 240)
     pdf.set_text_color(30, 30, 30)
-    col_w = [55, 25, 35, 35, 40]
-    headers = ["API", "Score", "Violations", "Status", "Stuck Endpoint"]
+    col_w = [45, 20, 30, 30, 35, 30]
+    headers = ["API", "Score", "Violations", "Status", "Stuck EP", "Tokens"]
     for w, h in zip(col_w, headers):
         pdf.cell(w, 9, h, border=1, fill=True, align="C")
     pdf.ln(9)
@@ -408,7 +509,9 @@ def generate_pdf(reports: list[APIReport], output_path: Path) -> Path:
         pdf.set_text_color(30, 30, 30)
         pdf.cell(col_w[2], 8, str(len(r.violations)), border=1, align="C")
         pdf.cell(col_w[3], 8, r.status, border=1, align="C")
-        pdf.cell(col_w[4], 8, _truncate(r.stuck_endpoint or "-", 20), border=1, align="C")
+        pdf.cell(col_w[4], 8, _truncate(r.stuck_endpoint or "-", 16), border=1, align="C")
+        token_str = f"{r.total_tokens:,}" if r.total_tokens else "-"
+        pdf.cell(col_w[5], 8, token_str, border=1, align="C")
         pdf.ln(9)
 
     # ── Per-API Detail Pages ─────────────────────────────────────────────
@@ -421,7 +524,8 @@ def generate_pdf(reports: list[APIReport], output_path: Path) -> Path:
 
         pdf.set_text_color(30, 30, 30)
         pdf.set_font("Helvetica", "", 10)
-        pdf.cell(0, 7, f"Status: {r.status}   |   Total calls: {r.total_calls}   |   Errors: {r.total_errors}", new_x="LMARGIN", new_y="NEXT")
+        token_str = f"{r.total_tokens:,}" if r.total_tokens else "0"
+        pdf.cell(0, 7, f"Status: {r.status}   |   Total calls: {r.total_calls}   |   Errors: {r.total_errors}   |   Tokens: {token_str}", new_x="LMARGIN", new_y="NEXT")
 
         if r.stuck_endpoint:
             err_count = r.error_counter.get(r.stuck_endpoint, 0)
@@ -452,6 +556,8 @@ def generate_pdf(reports: list[APIReport], output_path: Path) -> Path:
             "hallucination_loop": ("Hallucination Loop", PENALTY_HALLUCINATION_LOOP),
             "pagination_trap": ("Pagination Trap", PENALTY_PAGINATION_TRAP),
             "payload_crash": ("Payload Complexity Crash", PENALTY_PAYLOAD_CRASH),
+            "zero_data_success": ("Zero Data Success", PENALTY_ZERO_DATA_SUCCESS),
+            "max_iterations": ("Max Iterations (No Answer)", PENALTY_MAX_ITERATIONS),
         }
 
         pdf.set_font("Helvetica", "", 10)
@@ -505,7 +611,7 @@ def run(traces_dir: Path | None = None, output_path: Path | None = None) -> list
         trace_files = [traces_dir]
         output_path = output_path or (traces_dir.parent / REPORT_FILENAME)
     else:
-        trace_files = sorted(traces_dir.glob("*_trace.jsonl"))
+        trace_files = sorted(traces_dir.rglob("*_trace.jsonl"))
         output_path = output_path or (traces_dir / REPORT_FILENAME)
 
     if not trace_files:

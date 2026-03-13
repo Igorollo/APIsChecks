@@ -1,3 +1,4 @@
+import glob
 import json
 import os
 import re
@@ -20,89 +21,146 @@ def load_spec(filepath: str) -> dict:
             return yaml.safe_load(f)
     raise ValueError(f"Unsupported file extension: {filepath}")
 
-def extract_env_var_name(api_name: str) -> str:
-    # Standardize to uppercase and underscores
+def extract_env_var_name(api_name: str, suffix: str = "API_KEY") -> str:
+    """Build an environment variable name from the API name and an optional suffix."""
     clean_name = re.sub(r'[^A-Z0-9]', '_', api_name.upper())
-    return f"{clean_name}_API_KEY"
+    return f"{clean_name}_{suffix.upper()}"
 
-def parse_security_requirements(spec: dict) -> dict:
-    """Extract how this API expects its credentials from the OpenAPI spec."""
+
+def _suffix_from_scheme(scheme: dict, scheme_name: str) -> str:
+    """Derive an env-var suffix from the scheme's x-key-type or its name."""
+    key_type = scheme.get("x-key-type", "").strip()
+    if key_type:
+        return re.sub(r'[^A-Z0-9]', '_', key_type.upper())
+    # Fallback: if the scheme is called something like "ClientID", use that
+    return re.sub(r'[^A-Z0-9]', '_', scheme_name.upper())
+
+
+def parse_security_requirements(spec: dict) -> list[dict]:
+    """Extract how this API expects its credentials from the OpenAPI spec.
+
+    Returns a **list** of auth descriptors.  For simple specs this list has
+    one item; for compound security (e.g. Deutsche Bahn requiring both
+    ClientID *and* ClientSecret) it has multiple items.
+
+    Each descriptor is a dict with at least {"method": ...}.  Additional
+    keys depend on the method ("in", "name", "env_suffix").
+    """
     schemes = spec.get("components", {}).get("securitySchemes", {})
     if not schemes:
-        return {"method": "none"}
-        
-    # We just grab the first security scheme defined for simplicity
-    sc_name = list(schemes.keys())[0]
-    # Small heuristic: if there's a bearerAuth, prefer it
-    for name in schemes:
-        if name.lower() == "bearerauth" or schemes[name].get("scheme", "").lower() == "bearer":
-            sc_name = name
-            break
+        return [{"method": "none"}]
 
-    scheme = schemes[sc_name]
-    scheme_type = scheme.get("type", "")
-    
-    if scheme_type == "http" and scheme.get("scheme", "").lower() == "bearer":
-        return {"method": "bearer"}
-    elif scheme_type == "http" and scheme.get("scheme", "").lower() == "basic":
-        return {"method": "basic"}
-    elif scheme_type == "apiKey":
-        return {
-            "method": "api-key",
-            "in": scheme.get("in", "header"),
-            "name": scheme.get("name", "Authorization")
-        }
-    
-    return {"method": "bearer"} # Fallback
+    # Determine which scheme names are actually required by looking at the
+    # top-level ``security`` block.  A single entry with multiple keys is
+    # a *compound* requirement (all must be satisfied simultaneously).
+    security = spec.get("security", [])
+    required_names: list[str] = []
+    if security and isinstance(security, list) and isinstance(security[0], dict):
+        required_names = list(security[0].keys())
+    # If there is no top-level security block, fall back to all defined schemes.
+    if not required_names:
+        required_names = list(schemes.keys())
 
-def build_validation_request(spec: dict, allowed_endpoints: list, key_value: str, auth_config: dict) -> dict:
-    """Dynamically determine a validation URL from the OpenAPI spec."""
+    descriptors: list[dict] = []
+    for sc_name in required_names:
+        scheme = schemes.get(sc_name)
+        if scheme is None:
+            continue
+        scheme_type = scheme.get("type", "")
+
+        if scheme_type == "http" and scheme.get("scheme", "").lower() == "bearer":
+            descriptors.append({"method": "bearer", "env_suffix": "API_KEY"})
+        elif scheme_type == "http" and scheme.get("scheme", "").lower() == "basic":
+            descriptors.append({"method": "basic", "env_suffix": "API_KEY"})
+        elif scheme_type == "apiKey":
+            descriptors.append({
+                "method": "api-key",
+                "in": scheme.get("in", "header"),
+                "name": scheme.get("name", "Authorization"),
+                "env_suffix": _suffix_from_scheme(scheme, sc_name),
+            })
+        else:
+            descriptors.append({"method": "bearer", "env_suffix": "API_KEY"})
+
+    return descriptors if descriptors else [{"method": "none"}]
+
+def build_validation_request(
+    spec: dict,
+    allowed_endpoints: list,
+    credentials: list[tuple[dict, str]],
+) -> dict:
+    """Dynamically determine a validation URL from the OpenAPI spec.
+
+    Args:
+        spec:              The parsed OpenAPI spec.
+        allowed_endpoints: Endpoints from the workflow definition.
+        credentials:       A list of ``(auth_descriptor, key_value)`` pairs
+                           — one entry per required security scheme.
+    """
     servers = spec.get("servers", [])
     base_url = servers[0].get("url", "").rstrip("/") if servers else "https://api.example.com"
-    
+
     endpoint = allowed_endpoints[0] if allowed_endpoints else "/"
-    # Replace path parameters like {customer_id} with a dummy string
     clean_endpoint = re.sub(r'\{[^}]+\}', 'test', endpoint)
-    
+
     url = f"{base_url}{clean_endpoint}"
     headers = {}
     params = {}
-    
-    method = auth_config.get("method")
-    if method == "bearer":
-        headers["Authorization"] = f"Bearer {key_value}"
-    elif method == "basic":
-        import base64
-        encoded = base64.b64encode(f"{key_value}:".encode()).decode()
-        headers["Authorization"] = f"Basic {encoded}"
-    elif method == "api-key":
-        name = auth_config.get("name", "apikey")
-        if auth_config.get("in") == "query":
-            params[name] = key_value
-        else: # header
-            headers[name] = key_value
-            
-    # Add common API versioning headers if we know them (as fallback hardcodes just in case)
+
+    for auth_config, key_value in credentials:
+        method = auth_config.get("method")
+        if method == "bearer":
+            headers["Authorization"] = f"Bearer {key_value}"
+        elif method == "basic":
+            import base64
+            encoded = base64.b64encode(f"{key_value}:".encode()).decode()
+            headers["Authorization"] = f"Basic {encoded}"
+        elif method == "api-key":
+            name = auth_config.get("name", "apikey")
+            if auth_config.get("in") == "query":
+                params[name] = key_value
+            else:
+                headers[name] = key_value
+
+    # Add common API versioning headers
     if "notion" in base_url:
         headers["Notion-Version"] = "2022-06-28"
     if "intercom" in base_url:
         headers["Intercom-Version"] = "2.15"
-            
+
     return {"url": url, "headers": headers, "params": params}
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Auth pre-flight validator")
+    parser.add_argument("--api", help="Specific API name to run (e.g. Stripe)")
+    parser.add_argument("--workflow-index", type=str, help="The 0-based index of the workflow to run")
+    args = parser.parse_args()
+
     print("🚀 Starting Dynamic Pre-flight Key Validation...")
     
     # Load environment variables
     load_dotenv("keys.env")
     
-    config_path = "workflows.json"
-    if not os.path.exists(config_path):
-        print(f"❌ Error: {config_path} not found.", file=sys.stderr)
+    workflows_dir = "workflows/registry"
+    if not os.path.exists(workflows_dir):
+        print(f"❌ Error: {workflows_dir} not found.", file=sys.stderr)
         sys.exit(1)
 
-    with open(config_path, "r", encoding="utf-8") as f:
-        workflows = json.load(f)
+    workflows = []
+    for wf_file in glob.glob(os.path.join(workflows_dir, "*_workflows.json")):
+        with open(wf_file, "r", encoding="utf-8") as f:
+            workflows.extend(json.load(f))
+
+    if args.api is not None and args.workflow_index is not None:
+        filtered = [w for w in workflows if w["api_name"] == args.api]
+        if str(args.workflow_index) == "all":
+            workflows = filtered
+        elif 0 <= int(args.workflow_index) < len(filtered):
+            workflows = [filtered[int(args.workflow_index)]]
+        else:
+            print(f"⚠️ Error: Workflow index {args.workflow_index} is out of bounds for API {args.api}.")
+            sys.exit(1)
 
     missing_keys = []
     keys_to_validate = []
@@ -122,23 +180,32 @@ def main():
             continue
             
         spec = load_spec(sliced_spec_path)
-        auth_config = parse_security_requirements(spec)
-        if auth_config["method"] == "none":
+        auth_descriptors = parse_security_requirements(spec)
+        if len(auth_descriptors) == 1 and auth_descriptors[0]["method"] == "none":
             continue
-            
-        env_var_name = extract_env_var_name(api_name)
-        
-        # Build example .env file dynamically
-        example_env_lines.append(f"# {api_name} API Key (Auth Type: {auth_config['method']})")
-        example_env_lines.append(f"{env_var_name}=")
-        example_env_lines.append("")
-        
-        key_value = os.environ.get(env_var_name, "").strip()
-        if not key_value:
-            missing_keys.append(env_var_name)
-        else:
-            req_data = build_validation_request(spec, wf.get("allowed_endpoints", []), key_value, auth_config)
-            keys_to_validate.append((api_name, env_var_name, req_data))
+
+        # Resolve credentials for every required scheme.
+        credentials: list[tuple[dict, str]] = []
+        all_present = True
+        env_var_names: list[str] = []
+        for desc in auth_descriptors:
+            suffix = desc.get("env_suffix", "API_KEY")
+            env_var_name = extract_env_var_name(api_name, suffix)
+            env_var_names.append(env_var_name)
+            example_env_lines.append(f"# {api_name} ({desc['method']}, suffix={suffix})")
+            example_env_lines.append(f"{env_var_name}=")
+            example_env_lines.append("")
+
+            key_value = os.environ.get(env_var_name, "").strip()
+            if not key_value:
+                missing_keys.append(env_var_name)
+                all_present = False
+            else:
+                credentials.append((desc, key_value))
+
+        if all_present:
+            req_data = build_validation_request(spec, wf.get("allowed_endpoints", []), credentials)
+            keys_to_validate.append((api_name, ", ".join(env_var_names), req_data))
 
     example_env_lines.append("# Gemini API Key for the LLM Runner")
     example_env_lines.append("GEMINI_API_KEY=")

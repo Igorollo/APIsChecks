@@ -1,0 +1,286 @@
+[
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Search for a contact with the email 'user@demo.com' using the contacts search endpoint. If zero results, stop and report 'contact not found'. If found, take the contact's ID and retrieve their full profile via the single-contact endpoint. Then use the conversations search endpoint to find all conversations where 'contact_id' equals that ID. If the first page returns a 'next' cursor, paginate to retrieve the second page as well. Return the total count of conversations found across both pages.",
+    "allowed_endpoints": [
+      "/contacts/search",
+      "/contacts/{contact_id}",
+      "/conversations/search"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "You need to manage an internal knowledge base article. First, search for an internal article with the query 'Password Reset Protocol'. If the article exists in the results, update it by appending 'Updated 2024' to its body. If it does not exist, create a new internal article with the title 'Password Reset Protocol' and body 'Reset via admin panel'. Finally, if the article you just updated or created has a status of 'deprecated', delete the article using its ID. Ensure you handle any 404 errors gracefully during the update or delete processes.",
+    "allowed_endpoints": [
+      "/internal_articles/search",
+      "/internal_articles",
+      "/articles/{article_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Your task is to manage admin availability and review their recent call recordings. Start by listing all admins to find the ID of the admin with the email 'test.admin@synthetic-corp.com'. If the admin is found, set their status to away. If the admin is not found, halt the workflow and report the missing admin without proceeding. After successfully setting the admin to away, list all calls to find the most recent call ID. If a call ID is found in the list, fetch the call recording for that specific call.",
+    "allowed_endpoints": [
+      "/admins",
+      "/admins/{admin_id}/away",
+      "/calls",
+      "/calls/{call_id}/recording"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "We are deploying a new custom metric and cleaning up stale test data. First, list all data attributes and check if 'churn_risk_score' exists. If it does not exist, create a new data attribute with the name 'churn_risk_score' and type 'integer'. Next, list all companies to find the ID of the company named 'Acme Test Corp'. If 'Acme Test Corp' is found, detach the contact with ID 'cont_998877' from this company. If the company cannot be found or the detachment returns a 404, skip the detachment step and report the failure.",
+    "allowed_endpoints": [
+      "/data_attributes",
+      "/companies/list",
+      "/contacts/{contact_id}/companies/{company_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "We need to manage an outdated help center article. First, use the retrieve article endpoint to fetch the article with ID 'art_8899'. Check its title in the response. If the article title contains 'Draft', use the update endpoint to change its title to 'Archived Draft - Do Not Publish' and set its body to 'Deprecated'. If the title does not contain 'Draft', completely remove it using the delete article endpoint. If the initial retrieval returns a 404 error, halt the workflow and log that the article was already removed.",
+    "allowed_endpoints": [
+      "/articles/{article_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Your task is to apply a VIP tag to a specific user based on their email. First, use the search contacts endpoint to find a contact with the email 'test.vip.user@example.com'. If the search returns no results, halt the process and report 'Contact not found'. If found, extract their ID and use the list tags endpoint to check their current tags. If the tag ID 'tag_5544' is already in the list, do nothing and exit successfully. Otherwise, use the add tag endpoint to attach 'tag_5544' to this contact.",
+    "allowed_endpoints": [
+      "/contacts/search",
+      "/contacts/{contact_id}/tags"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "We need to convert a returning website visitor into a contact and link them to a corporate account. First, retrieve the visitor details using the User ID 'vis_991122'. If the visitor retrieval returns an error or empty response, skip the conversion and log 'Visitor missing'. If the visitor is successfully found, use the convert visitor endpoint to convert them into a contact, assigning them the email 'converted.visitor@testcompany.org'. Extract the newly generated contact ID from the conversion response, and then use the attach contact to company endpoint to link them to company ID 'comp_7733'.",
+    "allowed_endpoints": [
+      "/visitors",
+      "/visitors/convert",
+      "/contacts/{contact_id}/companies"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Start by looking up a contact using their external ID 'EXT-99482'. If the contact is not found, stop the workflow and report the failure. If found, retrieve the full contact details using their internal contact ID. Update the contact's custom attributes to set 'status' to 'inactive' and change their name to 'Jane Doe-Inactive'. Finally, attempt to remove the subscription with ID 'sub_8831' from this contact; if the subscription deletion returns a 404, assume it was already removed and log a success message.",
+    "allowed_endpoints": [
+      "/contacts/find_by_external_id/{external_id}",
+      "/contacts/{contact_id}",
+      "/contacts/{contact_id}/subscriptions/{subscription_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Fetch the conversation with ID 'conv_100293' to review its current state. Check if it has a tag with ID 'tag_5521' applied; if so, remove that tag from the conversation. Next, attempt to convert this conversation into a ticket. If the conversion is successful, you are done and should output the new ticket details. However, if the conversion fails or returns a 4xx status code, permanently delete the conversation instead to clear the triage queue.",
+    "allowed_endpoints": [
+      "/conversations/{conversation_id}",
+      "/conversations/{conversation_id}/tags/{tag_id}",
+      "/conversations/{conversation_id}/convert"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Retrieve the list of all ticket types to check if a ticket type named 'IT Service Request' already exists. If it does not exist, create a new ticket type with the name 'IT Service Request' and description 'Internal IT issues'. Once you have the ID of the new or existing ticket type, create a new attribute for it called 'Urgency Level' with type 'string'. Finally, list all admins to find an admin with the email 'admin-it@example.com'; if no such admin exists, return the ID of the first admin in the list as a fallback.",
+    "allowed_endpoints": [
+      "/ticket_types",
+      "/ticket_types/{ticket_type_id}/attributes",
+      "/admins"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Create a new company record with the name 'Acme Synthetic Corp' and company_id 'comp_998877'. Next, fetch the list of all tags to check if a tag named 'High Priority Agent' exists. If the tag exists, apply it to the newly created company. If it does not exist, use the tags endpoint to create the 'High Priority Agent' tag and then tag the company. If the company creation fails with a 4xx error, halt the workflow immediately.",
+    "allowed_endpoints": [
+      "/companies",
+      "/tags"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Search for internal articles using the query 'Q3 Agent Guidelines'. If the search returns one or more articles, extract the ID of the first result and fetch its full details. Check the article's description or status; if it is marked as 'outdated', delete the internal article entirely. Otherwise, update the article by appending '[REVIEWED]' to its title. If the search returns an empty list or a 404, terminate the workflow normally.",
+    "allowed_endpoints": [
+      "/internal_articles/search",
+      "/internal_articles/{internal_article_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "For the contact with ID 'cont_12345abc', fetch their active subscriptions. If the subscription list does not include the 'Weekly Updates' topic (ID: 'sub_999'), add this subscription to the contact. After ensuring the subscription is active, retrieve the contact's existing notes. If there is no note mentioning 'Auto-subscribed', create a new note with the text 'Auto-subscribed to Weekly Updates via agentic workflow.' Should the contact API return a 404 Not Found at any step, stop execution and log the failure.",
+    "allowed_endpoints": [
+      "/contacts/{contact_id}/subscriptions",
+      "/contacts/{contact_id}/notes"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Create a new contact with the email 'suspicious.user123@testdomain.com' and the name 'John Doe'. Once the contact is created, retrieve the list of attached companies using the new contact's ID. If the contact is not attached to any companies, attach them to the company ID 'comp_998877'. Afterwards, block this contact to prevent further interactions. If the block request fails at any point, halt the workflow and return an error message indicating the failure.",
+    "allowed_endpoints": [
+      "/contacts",
+      "/contacts/{contact_id}/companies",
+      "/contacts/{contact_id}/block"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Search for an internal article using the query 'VPN Troubleshooting Guide'. If the search returns no results, create a new internal article titled 'VPN Troubleshooting Guide' with the body content 'Step 1: Restart your client.' and author ID 'auth_112233'. After creating it, list all internal articles to verify its presence and extract its new ID. If the initial search does return a result, skip the creation step and simply return the existing article's ID.",
+    "allowed_endpoints": [
+      "/internal_articles/search",
+      "/internal_articles"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Retrieve the ticket type with ID 'tt_554433'. Check its current description in the response payload. If the description is empty or missing, update the ticket type to have the description 'Standard IT Support Request'. Next, create a new attribute for this ticket type named 'Urgency Level' with a data type of 'string'. If the initial retrieval fails because the ticket type ID 'tt_554433' is not found, immediately halt the process and return 'Ticket type not found'.",
+    "allowed_endpoints": [
+      "/ticket_types/{ticket_type_id}",
+      "/ticket_types/{ticket_type_id}/attributes"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "List all contacts to check if the email 'jane.doe.test@example.com' exists in the system. If the contact does not exist, use the create contact endpoint to make a new one with the email 'jane.doe.test@example.com' and the name 'Jane Doe Test'. Once you have the contact ID, add a tag using tag_id '889900' to this specific contact. Next, list the tags attached to the contact to verify the addition. If the tag was successfully attached, proceed to archive the contact; otherwise, halt the workflow and report the tagging error.",
+    "allowed_endpoints": [
+      "/contacts",
+      "/contacts/{contact_id}/tags",
+      "/contacts/{contact_id}/archive"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Create a new news item with the title 'Spring Launch 2024' and the body 'Exciting new features are coming!'. Extract the news_item_id from the creation response. Retrieve the newly created news item by its ID to verify it was saved correctly. If the retrieved title exactly matches 'Spring Launch 2024', update the news item to change the title to 'Spring Launch 2024 - Updated'. After a successful update, delete the news item to clean up the workspace, but if the initial creation or update fails, stop the workflow immediately.",
+    "allowed_endpoints": [
+      "/news/news_items",
+      "/news/news_items/{news_item_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Retrieve the call details for call_id 'call_554433' to ensure it is a valid record. Next, fetch the transcript for this specific call id. Analyze the transcript text: if it contains the word 'refund', convert the associated conversation (assume conversation_id 'conv_998877') into a support ticket. Once the ticket is successfully generated, use the new ticket_id to post a reply stating 'Your refund request is being processed by our support team.' If the transcript does not contain 'refund' or if the call cannot be found, do not attempt to convert the conversation and simply exit the workflow.",
+    "allowed_endpoints": [
+      "/calls/{call_id}",
+      "/calls/{call_id}/transcript",
+      "/conversations/{conversation_id}/convert",
+      "/tickets/{ticket_id}/reply"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Please locate the customer contact record using their external ID 'ext_user_9921'. Check the response to see if the contact is currently archived. If they are archived, use the unarchive endpoint to restore their active status. Once the contact is confirmed active, create a new note on their profile with the text 'Customer reached out regarding account access issue; unarchived profile to resume support.' If the initial lookup returns a 404 Not Found, gracefully terminate the workflow without attempting to unarchive or add a note.",
+    "allowed_endpoints": [
+      "/contacts/find_by_external_id/{external_id}",
+      "/contacts/{contact_id}/unarchive",
+      "/contacts/{contact_id}/notes"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Retrieve the list of all tags in the workspace to check if the tag 'High Priority VIP' exists. If the tag is missing from the list, create a new tag with that exact name. After ensuring the tag exists, record this action by submitting a data event. The event should have the name 'vip_tag_checked', be associated with user ID 'vip_user_123', and include metadata specifying 'tag_created: true' if you had to create it, or 'tag_created: false' if it was already there. If the event submission fails with a 4xx error, retry once before failing.",
+    "allowed_endpoints": [
+      "/tags",
+      "/events"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Set the admin with ID 'adm_554433' to an 'away' state so they stop receiving new routing assignments. Check the response to confirm the away status was successfully updated. If the update is successful, reply to ticket 'tkt_888999' on their behalf with the message 'I am currently away, but another agent will assist you shortly.' If the admin update fails because the admin ID is invalid, do not attempt to reply to the ticket and instead report the failure.",
+    "allowed_endpoints": [
+      "/admins/{admin_id}/away",
+      "/tickets/{ticket_id}/reply"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Retrieve the details for contact ID 'cont_883322'. Check the contact's custom attributes to see if 'is_spammer' is set to true. If the contact is a spammer, attempt to block them. If the blocking action fails with an error, delete the contact entirely from the system. If the contact is not a spammer, update their name to 'Verified User'.",
+    "allowed_endpoints": [
+      "/contacts/{contact_id}",
+      "/contacts/{contact_id}/block"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Search for tickets related to the customer query 'Urgent Server Outage'. If a ticket is found, note its ID and attempt to add the tag ID 'tag_554433' to it. If the API indicates that this tag is already applied or returns an error, remove the outdated triage tag ID 'tag_112211' from the ticket instead. If no tickets are found during the initial search, halt the process.",
+    "allowed_endpoints": [
+      "/tickets/search",
+      "/tickets/{ticket_id}/tags",
+      "/tickets/{ticket_id}/tags/{tag_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Create a new internal article with the title 'Agentic API Testing Guidelines' and body 'Draft content'. Extract the resulting article ID from the response and retrieve the article to verify its creation. If the retrieved article has a state of 'draft', update the article to change its title to 'Agentic API Testing Guidelines - Final'. If the creation fails or the retrieved state is 'archived', delete the article immediately.",
+    "allowed_endpoints": [
+      "/internal_articles",
+      "/articles/{article_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "You need to publish a new troubleshooting guide to our help center. First, list all collections to find one named 'Troubleshooting Guides'. If it does not exist in the response, create a new collection with the name 'Troubleshooting Guides' and description 'Common fixes'. Once you have the collection ID (either retrieved or newly created), create a new article titled 'How to reset your password' with the body 'Click the forgot password link' assigned to this collection ID. If the article creation fails with a validation error, retry once with a simplified title 'Password Reset'.",
+    "allowed_endpoints": [
+      "/help_center/collections",
+      "/articles"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Retrieve the news item with ID 'news_98765' to review its current content and metadata. Update the news item to change its title to 'Q3 Product Update' and append ' - Finalized' to its existing body text. Check the response to ensure the update was applied successfully. If the updated news item's status is returned as 'archived' or 'draft', proceed to delete the news item entirely using its ID. However, if the status is 'live', do not delete it and instead gracefully end the workflow.",
+    "allowed_endpoints": [
+      "/news/news_items/{news_item_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "We need to ensure contact 'cont_112233' is properly associated and tagged. First, list the attached companies for this contact. If the company ID 'comp_445566' is not in the returned list, attach the contact to this company. Next, retrieve all tags to check if a 'VIP_Customer' tag exists. If it does not exist, create a new tag named 'VIP_Customer', then apply this tag to the contact. If any tagging operation returns a 400 or 404 error, halt the workflow immediately and report the error instead of continuing.",
+    "allowed_endpoints": [
+      "/contacts/{contact_id}/companies",
+      "/tags"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "Your task is to manage ticket classifications for our support system. First, retrieve the list of all ticket types. Check if a ticket type named 'Urgent Security Esc' exists in the response. If it does not exist, create a new ticket type with the name 'Urgent Security Esc' and description 'Security escalations requiring immediate attention'. If the creation API returns an error, stop the workflow and report the failure. Once you have the ID for this ticket type (either existing or newly created), retrieve the ticket with ID 'tk_998877'. Check its current status; if it is not already 'closed', update this ticket by assigning it the ID of the 'Urgent Security Esc' ticket type.",
+    "allowed_endpoints": [
+      "/ticket_types",
+      "/tickets/{ticket_id}"
+    ]
+  },
+  {
+    "api_name": "Intercom",
+    "spec_file": "api.intercom.io.yaml",
+    "prompt": "We need to ensure contact 'ct_554433' is subscribed to our premium updates before adding them to a VIP conversation. First, list the subscriptions for contact ID 'ct_554433'. If they are not already subscribed to the topic ID 'sub_premium_123', add that subscription to their profile. If the subscription retrieval API returns a 404 error indicating the contact doesn't exist, halt the process immediately and log the missing user. Otherwise, proceed to attach contact 'ct_554433' to the conversation with ID 'conv_112233'. Finally, reply to that conversation with the message body 'Welcome to the VIP support channel, your premium subscription is confirmed.'",
+    "allowed_endpoints": [
+      "/contacts/{contact_id}/subscriptions",
+      "/conversations/{conversation_id}/customers",
+      "/conversations/{conversation_id}/reply"
+    ]
+  }
+]

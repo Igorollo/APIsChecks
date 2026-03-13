@@ -19,13 +19,14 @@ Design decisions:
     malformed JSON) crashes immediately with a traceback.
 """
 
+import glob
 import json
 import os
 import sys
 
 import yaml  # PyYAML — must be installed; crashes with ImportError if not.
 
-WORKFLOWS_FILE = "workflows.json"
+WORKFLOWS_DIR = "workflows/registry"
 SPECS_DIR = "specs"
 OUT_DIR = os.path.join(SPECS_DIR, "sliced")
 
@@ -232,20 +233,47 @@ def slice_spec(full_spec: dict, allowed_endpoints: list[str],
 # ── Main ────────────────────────────────────────────────────────────────────
 
 def main() -> None:
-    if not os.path.exists(WORKFLOWS_FILE):
+    import argparse
+    parser = argparse.ArgumentParser(description="Schema slicer")
+    parser.add_argument("--api", help="Specific API name to run (e.g. Stripe)")
+    parser.add_argument("--workflow-index", type=str, help="The 0-based index of the workflow to run")
+    args = parser.parse_args()
+
+    if not os.path.exists(WORKFLOWS_DIR):
         raise FileNotFoundError(
-            f"Workflows file not found: {os.path.abspath(WORKFLOWS_FILE)}"
+            f"Workflows directory not found: {os.path.abspath(WORKFLOWS_DIR)}"
         )
 
-    with open(WORKFLOWS_FILE, "r", encoding="utf-8") as f:
-        workflows = json.load(f)
+    workflows = []
+    for wf_file in glob.glob(os.path.join(WORKFLOWS_DIR, "*_workflows.json")):
+        with open(wf_file, "r", encoding="utf-8") as f:
+            workflows.extend(json.load(f))
+
+    if args.api is not None and args.workflow_index is not None:
+        # Filter down exactly to the target workflow
+        filtered = [w for w in workflows if w["api_name"] == args.api]
+        if str(args.workflow_index) == "all":
+            workflows = filtered
+        elif 0 <= int(args.workflow_index) < len(filtered):
+            workflows = [filtered[int(args.workflow_index)]]
+        else:
+            print(f"⚠️ Error: Workflow index {args.workflow_index} is out of bounds for API {args.api}.")
+            sys.exit(1)
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
+    # Group workflows by API to union allowed endpoints
+    from collections import defaultdict
+    api_groups = defaultdict(lambda: {"spec_file": "", "allowed_endpoints": set()})
+
     for wf in workflows:
         api_name: str = wf["api_name"]
-        spec_filename: str = wf["spec_file"]
-        allowed: list[str] = wf["allowed_endpoints"]
+        api_groups[api_name]["spec_file"] = wf["spec_file"]
+        api_groups[api_name]["allowed_endpoints"].update(wf["allowed_endpoints"])
+
+    for api_name, group in api_groups.items():
+        spec_filename: str = group["spec_file"]
+        allowed: list[str] = list(group["allowed_endpoints"])
 
         spec_path = os.path.join(SPECS_DIR, spec_filename)
 

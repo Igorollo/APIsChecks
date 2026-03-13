@@ -68,8 +68,10 @@ def _spec_format(filename: str) -> str:
     return "json"
 
 
-def _append_trace(trace_path: Path, entry: dict) -> None:
+def _append_trace(trace_path: Path, entry: dict, run_id: str = None) -> None:
     """Append a single JSON line to the trace file."""
+    if run_id:
+        entry["run_id"] = run_id
     with open(trace_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
 
@@ -212,6 +214,7 @@ async def run_workflow(
     workflow: dict,
     gemini_client: OpenAI,
     trace_path: Path,
+    run_id: str,
 ) -> dict:
     """
     Execute a single workflow:
@@ -235,8 +238,8 @@ async def run_workflow(
         _append_trace(trace_path, {
             "step": 0, "timestamp": _now_iso(), "type": "error",
             "api_name": api_name, "error": msg,
-        })
-        return {"api_name": api_name, "status": "skipped", "reason": msg}
+        }, run_id)
+        return {"api_name": api_name, "status": "skipped", "reason": msg, "run_id": run_id}
 
     # Load the sliced spec so we can inline $ref pointers in tool schemas.
     sliced_spec = _load_spec(abs_spec_path)
@@ -249,38 +252,83 @@ async def run_workflow(
         "OPENAPI_SPEC_FORMAT": _spec_format(sliced_filename),
     }
 
-    # Dynamically extract auth configurations from the spec
-    def parse_auth(spec: dict):
+    # Dynamically extract auth configurations from the spec.
+    # Supports compound security (e.g. Deutsche Bahn: ClientID + ClientSecret).
+    def parse_auth(spec: dict) -> list[dict]:
+        """Return a list of auth descriptors from the spec's security schemes."""
         schemes = spec.get("components", {}).get("securitySchemes", {})
-        if not schemes: 
-            return None, None
-        sc_name = list(schemes.keys())[0]
-        for name in schemes:
-            if name.lower() == "bearerauth" or schemes[name].get("scheme", "").lower() == "bearer":
-                sc_name = name
-                break
-        scheme = schemes[sc_name]
-        stype = scheme.get("type", "")
-        if stype == "http" and scheme.get("scheme", "").lower() == "bearer": 
-            return "bearer", None
-        elif stype == "http" and scheme.get("scheme", "").lower() == "basic": 
-            return "basic", None
-        elif stype == "apiKey": 
-            return "api-key", scheme.get("name")
-        return "bearer", None
+        if not schemes:
+            return []
 
-    auth_type, auth_header = parse_auth(sliced_spec)
-    if auth_type and auth_type != "none":
-        env_var_name = re.sub(r'[^A-Z0-9]', '_', api_name.upper()) + "_API_KEY"
-        key_value = os.environ.get(env_var_name, "").strip()
-        if key_value:
-            server_env["API_KEY"] = key_value
-            server_env["API_AUTH_TYPE"] = auth_type
-            if auth_header:
-                server_env["API_AUTH_HEADER"] = auth_header
+        security = spec.get("security", [])
+        required_names: list[str] = []
+        if security and isinstance(security, list) and isinstance(security[0], dict):
+            required_names = list(security[0].keys())
+        if not required_names:
+            required_names = list(schemes.keys())
 
+        descriptors: list[dict] = []
+        for sc_name in required_names:
+            scheme = schemes.get(sc_name)
+            if scheme is None:
+                continue
+            stype = scheme.get("type", "")
+            key_type = scheme.get("x-key-type", "").strip()
+            suffix = (
+                re.sub(r'[^A-Z0-9]', '_', key_type.upper()) if key_type
+                else re.sub(r'[^A-Z0-9]', '_', sc_name.upper())
+            )
+            if stype == "http" and scheme.get("scheme", "").lower() == "bearer":
+                descriptors.append({"method": "bearer", "env_suffix": suffix or "API_KEY"})
+            elif stype == "http" and scheme.get("scheme", "").lower() == "basic":
+                descriptors.append({"method": "basic", "env_suffix": suffix or "API_KEY"})
+            elif stype == "apiKey":
+                descriptors.append({
+                    "method": "api-key",
+                    "in": scheme.get("in", "header"),
+                    "name": scheme.get("name", "Authorization"),
+                    "env_suffix": suffix or "API_KEY",
+                })
+            else:
+                descriptors.append({"method": "bearer", "env_suffix": suffix or "API_KEY"})
+        return descriptors
+
+    auth_descriptors = parse_auth(sliced_spec)
+    extra_headers: list[str] = []
+
+    if auth_descriptors:
+        # Try to resolve credentials and set them as EXTRA_HEADERS or API_KEY.
+        api_prefix = re.sub(r'[^A-Z0-9]', '_', api_name.upper())
+        for desc in auth_descriptors:
+            suffix = desc.get("env_suffix", "API_KEY")
+            env_var = f"{api_prefix}_{suffix}"
+            key_value = os.environ.get(env_var, "").strip()
+            if not key_value:
+                continue
+
+            method = desc.get("method")
+            if method == "api-key" and desc.get("in") == "header":
+                extra_headers.append(f"{desc['name']}: {key_value}")
+            elif method == "bearer":
+                server_env["API_KEY"] = key_value
+                server_env["API_AUTH_TYPE"] = "bearer"
+            elif method == "basic":
+                server_env["API_KEY"] = key_value
+                server_env["API_AUTH_TYPE"] = "basic"
+            elif method == "api-key" and desc.get("in") == "query":
+                # Query-param auth is handled by the proxy wrapper
+                server_env["API_KEY"] = key_value
+                if desc.get("name"):
+                    server_env["API_AUTH_HEADER"] = desc["name"]
+            else:
+                server_env["API_KEY"] = key_value
+
+    # Add API-specific versioning headers.
     if api_name.lower() == "notion":
-        server_env["EXTRA_HEADERS"] = "Notion-Version: 2022-06-28"
+        extra_headers.append("Notion-Version: 2022-06-28")
+
+    if extra_headers:
+        server_env["EXTRA_HEADERS"] = "\n".join(extra_headers)
 
     # Launch via our custom wrapper to overcome mcp-openapi-proxy query param bugs
     wrapper_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_proxy_wrapper.py")
@@ -311,8 +359,8 @@ async def run_workflow(
                 _append_trace(trace_path, {
                     "step": 0, "timestamp": _now_iso(), "type": "error",
                     "api_name": api_name, "error": msg,
-                })
-                return {"api_name": api_name, "status": "no_tools", "reason": msg}
+                }, run_id)
+                return {"api_name": api_name, "status": "no_tools", "reason": msg, "run_id": run_id}
 
             openai_tools = _mcp_tools_to_openai(mcp_tools, spec_components)
 
@@ -322,7 +370,7 @@ async def run_workflow(
                 "api_name": api_name,
                 "tools": [t["function"]["name"] for t in openai_tools],
                 "tool_definitions": openai_tools,
-            })
+            }, run_id)
 
             # ── Agentic loop ────────────────────────────────────────────
             messages: list[dict] = [
@@ -362,7 +410,7 @@ async def run_workflow(
                         "type": "llm_error", "api_name": api_name,
                         "error": msg,
                         "traceback": traceback.format_exc(),
-                    })
+                    }, run_id)
                     sequential_errors += 1
                     if sequential_errors >= MAX_SEQUENTIAL_ERRORS:
                         print(f"    ✗ Hard stop: {MAX_SEQUENTIAL_ERRORS} "
@@ -371,12 +419,13 @@ async def run_workflow(
                             "step": step, "timestamp": _now_iso(),
                             "type": "hard_stop", "api_name": api_name,
                             "sequential_errors": sequential_errors,
-                        })
+                        }, run_id)
                         return {
                             "api_name": api_name,
                             "status": "hard_stop",
                             "steps": step,
                             "sequential_errors": sequential_errors,
+                            "run_id": run_id,
                         }
                     continue
 
@@ -395,18 +444,19 @@ async def run_workflow(
                         "step": step, "timestamp": _now_iso(),
                         "type": "llm_error", "api_name": api_name,
                         "error": error_msg,
-                    })
+                    }, run_id)
                     sequential_errors += 1
                     if sequential_errors >= MAX_SEQUENTIAL_ERRORS:
                         _append_trace(trace_path, {
                             "step": step, "timestamp": _now_iso(),
                             "type": "hard_stop", "api_name": api_name,
                             "sequential_errors": sequential_errors,
-                        })
+                        }, run_id)
                         return {
                             "api_name": api_name, "status": "hard_stop",
                             "steps": step,
                             "sequential_errors": sequential_errors,
+                            "run_id": run_id
                         }
                     continue
 
@@ -436,7 +486,7 @@ async def run_workflow(
                 else:
                     llm_trace["assistant_text"] = choice.message.content
 
-                _append_trace(trace_path, llm_trace)
+                _append_trace(trace_path, llm_trace, run_id)
                 print(f"    Step {step}: finish_reason={choice.finish_reason}, "
                       f"tokens={usage.total_tokens if usage else '?'}")
 
@@ -448,12 +498,13 @@ async def run_workflow(
                         "step": step, "timestamp": _now_iso(),
                         "type": "final_answer", "api_name": api_name,
                         "answer": final_text,
-                    })
+                    }, run_id)
                     return {
                         "api_name": api_name,
                         "status": "completed",
                         "steps": step,
                         "final_answer": final_text,
+                        "run_id": run_id,
                     }
 
                 # ── Execute tool calls via MCP ───────────────────────────
@@ -490,7 +541,7 @@ async def run_workflow(
                             "tool_name": fname, "tool_call_id": tc.id,
                             "raw_arguments": raw_args,
                             "error": error_msg,
-                        })
+                        }, run_id)
                         messages.append({
                             "role": "tool",
                             "tool_call_id": tc.id,
@@ -501,12 +552,13 @@ async def run_workflow(
                                 "step": step, "timestamp": _now_iso(),
                                 "type": "hard_stop", "api_name": api_name,
                                 "sequential_errors": sequential_errors,
-                            })
+                            }, run_id)
                             return {
                                 "api_name": api_name,
                                 "status": "hard_stop",
                                 "steps": step,
                                 "sequential_errors": sequential_errors,
+                                "run_id": run_id
                             }
                         continue
 
@@ -546,7 +598,7 @@ async def run_workflow(
                             "is_error": is_error,
                             "elapsed_s": round(tool_elapsed, 3),
                         }
-                        _append_trace(trace_path, tool_trace)
+                        _append_trace(trace_path, tool_trace, run_id)
 
                         if is_error:
                             sequential_errors += 1
@@ -575,7 +627,7 @@ async def run_workflow(
                             "error": str(exc),
                             "traceback": full_tb,
                             "elapsed_s": round(tool_elapsed, 3),
-                        })
+                        }, run_id)
 
                     # Add the tool result to the conversation (truncated
                     # to avoid blowing the LLM context window).
@@ -593,29 +645,42 @@ async def run_workflow(
                             "step": step, "timestamp": _now_iso(),
                             "type": "hard_stop", "api_name": api_name,
                             "sequential_errors": sequential_errors,
-                        })
+                        }, run_id)
                         return {
                             "api_name": api_name,
                             "status": "hard_stop",
                             "steps": step,
                             "sequential_errors": sequential_errors,
+                            "run_id": run_id
                         }
 
             # Exhausted MAX_LOOP_ITERATIONS without a final answer.
             _append_trace(trace_path, {
                 "step": step, "timestamp": _now_iso(),
                 "type": "max_iterations", "api_name": api_name,
-            })
+            }, run_id)
             return {
                 "api_name": api_name,
                 "status": "max_iterations",
                 "steps": step,
+                "run_id": run_id
             }
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 async def main() -> None:
+    import argparse
+    import glob
+    import uuid
+    import random
+
+    parser = argparse.ArgumentParser(description="MCP Agent Simulation Runner")
+    parser.add_argument("--api", help="Specific API name to run (e.g. Stripe)")
+    parser.add_argument("--workflow-index", type=str, help="The 0-based index of the workflow to run")
+    parser.add_argument("--sample", type=int, help="Number of workflows to randomly sample")
+    args = parser.parse_args()
+
     # Load environment.
     env_path = os.path.join(os.path.dirname(__file__), "keys.env")
     load_dotenv(env_path)
@@ -624,9 +689,35 @@ async def main() -> None:
         print("ERROR: GEMINI_API_KEY not found in keys.env", file=sys.stderr)
         sys.exit(1)
 
-    # Load workflows.
-    with open(WORKFLOWS_FILE, "r", encoding="utf-8") as f:
-        workflows = json.load(f)
+    workflows_dir = "workflows/registry"
+    workflows = []
+    if args.api:
+        wf_files = [os.path.join(workflows_dir, f"{args.api}_workflows.json")]
+    else:
+        wf_files = glob.glob(os.path.join(workflows_dir, "*_workflows.json"))
+
+    for wf_file in wf_files:
+        if os.path.exists(wf_file):
+            with open(wf_file, "r", encoding="utf-8") as f:
+                api_workflows = json.load(f)
+                
+                # Filter to specific index if requested
+                if args.api and args.workflow_index is not None:
+                    if str(args.workflow_index) == "all":
+                        pass
+                    elif 0 <= int(args.workflow_index) < len(api_workflows):
+                        api_workflows = [api_workflows[int(args.workflow_index)]]
+                    else:
+                        print(f"ERROR: Workflow index {args.workflow_index} is out of bounds for {args.api}", file=sys.stderr)
+                        sys.exit(1)
+                elif args.sample and len(api_workflows) > args.sample:
+                    api_workflows = random.sample(api_workflows, args.sample)
+                    
+                workflows.extend(api_workflows)
+
+    if not workflows:
+        print("ERROR: No workflows found.", file=sys.stderr)
+        sys.exit(1)
 
     # Create traces directory.
     os.makedirs(TRACES_DIR, exist_ok=True)
@@ -642,16 +733,34 @@ async def main() -> None:
 
     summaries = []
 
-    for i, wf in enumerate(workflows, 1):
-        api_name = wf["api_name"]
-        print(f"[{i}/{len(workflows)}] Processing workflow: {api_name}")
+    # Wipe traces before running if we are sampling or running full.
+    # We do a quick initial clear for the APIs we are going to touch.
+    touched_apis = set([w["api_name"] for w in workflows])
+    for api_name in touched_apis:
+        api_dir = Path(TRACES_DIR) / api_name
+        api_dir.mkdir(parents=True, exist_ok=True)
+        # Note: we don't clear all files in the directory anymore because we want
+        # to accumulate traces across individual workflow runs. The specific trace file
+        # will be overwritten during the run below.
 
-        trace_file = Path(TRACES_DIR) / f"{api_name}_trace.jsonl"
-        # Wipe previous trace for this API.
+    for i, wf in enumerate(workflows):
+        api_name = wf["api_name"]
+        
+        # If running via index directly (not "all"), we use that index. Otherwise use the enumeration index
+        wf_index = i if str(args.workflow_index) == "all" else (int(args.workflow_index) if args.workflow_index is not None else i)
+        
+        print(f"[{i+1}/{len(workflows)}] Processing workflow: {api_name} (Index: {wf_index})")
+
+        out_dir = Path(TRACES_DIR) / api_name / f"workflow_{wf_index}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        trace_file = out_dir / f"{api_name}_trace.jsonl"
+        
+        # Clear the specific trace file
         if trace_file.exists():
             trace_file.unlink()
+        run_id = str(uuid.uuid4())
 
-        summary = await run_workflow(wf, gemini, trace_file)
+        summary = await run_workflow(wf, gemini, trace_file, run_id)
         summaries.append(summary)
         print()
 

@@ -22,6 +22,10 @@ keys.env
 traces/
 specs/sliced/
 lint_results.csv
+reports/
+.secrets.baseline
+*.log
+pipeline_run.log
 
 # ── IDE / OS ────────────────────────────
 .vscode/

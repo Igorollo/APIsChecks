@@ -1,0 +1,13 @@
+[
+  {
+    "api_name": "Stripe",
+    "spec_file": "spec3_stripe.json",
+    "prompt": "Search for all customers whose email matches 'test@example.com' using the Search API. If zero results are returned, stop and report 'customer not found'. If multiple customers match, use the one with the earliest 'created' timestamp. Using that customer's ID, create a new charge of $50.00 USD with the description 'Agentic test charge'. If the charge status is 'succeeded', immediately issue a full refund for that charge. Return the final refund object including its status.",
+    "allowed_endpoints": [
+      "/v1/customers/search",
+      "/v1/customers/{customer}",
+      "/v1/charges",
+      "/v1/refunds"
+    ]
+  }
+]

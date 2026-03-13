@@ -168,7 +168,7 @@ async def test_hard_stop_on_five_consecutive_400_errors(tmp_workspace):
         patch("mcp_runner.ClientSession", return_value=mock_session_ctx),
         patch("mcp_runner.StdioServerParameters"),
     ):
-        result = await run_workflow(workflow, mock_gemini, trace_path)
+        result = await run_workflow(workflow, mock_gemini, trace_path, "test-run")
 
     # ── Assertions ──────────────────────────────────────────────────────
     assert result["status"] == "hard_stop", (
@@ -281,7 +281,7 @@ async def test_error_counter_resets_on_success(tmp_workspace):
         patch("mcp_runner.ClientSession", return_value=mock_session_ctx),
         patch("mcp_runner.StdioServerParameters"),
     ):
-        result = await run_workflow(workflow, mock_gemini, trace_path)
+        result = await run_workflow(workflow, mock_gemini, trace_path, "test-run")
 
     # Should complete normally — never 5 consecutive errors.
     assert result["status"] == "completed", (

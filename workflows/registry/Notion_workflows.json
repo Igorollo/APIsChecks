@@ -1,0 +1,13 @@
+[
+  {
+    "api_name": "Notion",
+    "spec_file": "openapi_notion.json",
+    "prompt": "Use the search endpoint with a 'database' filter to find all databases. Filter the results client-side to locate one whose title matches 'Project Tracker'. If no database with that exact name exists, stop and report an error. Once found, retrieve the database metadata using its ID to confirm it is accessible and inspect its schema properties. Then create a new page in that database with the 'Name' property set to 'New Task'. After the page is created, use the returned page ID as the block_id to append a to_do block as a child with the rich_text set to 'Initial setup' and checked set to false. Return the block append response.",
+    "allowed_endpoints": [
+      "/v1/search",
+      "/v1/databases/{database_id}",
+      "/v1/pages",
+      "/v1/blocks/{block_id}/children"
+    ]
+  }
+]

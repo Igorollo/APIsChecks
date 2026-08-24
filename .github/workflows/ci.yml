@@ -9,6 +9,9 @@ on:
     # Nightly dry-run at 03:00 UTC
     - cron: '0 3 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
@@ -34,12 +37,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip setuptools wheel
           pip install uv
-          uv pip install --system -e .
-          pip install pre-commit
+          uv pip install --system -e ".[dev]"
 
       - name: Secret Scanning (pre-commit)
-        run: |
-          python pipeline/check_no_secrets.py $(git ls-files -- '*.py' '*.sh' '*.yaml' '*.yml' '*.json' '*.toml' | head -50)
+        run: git ls-files -z | xargs -0 python pipeline/check_no_secrets.py
 
       - name: Run OpenAPI Linting (Spectral)
         run: |

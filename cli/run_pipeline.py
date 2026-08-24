@@ -266,11 +266,13 @@ def main():
                          help="Skip PII redaction step")
     parser.add_argument("--estimate-cost", action="store_true",
                          help="Show cost estimate before running")
-    parser.add_argument("--api", help="Specific API name to run (e.g. Stripe)", required=True)
-    parser.add_argument("--workflow-index", type=str, help="The 0-based index of the workflow to run, or 'all'", required=True)
+    parser.add_argument("--api", help="Specific API name to run (e.g. Stripe)")
+    parser.add_argument("--workflow-index", type=str, help="The 0-based index of the workflow to run, or 'all'")
     parser.add_argument("--sample", type=int, help="Number of workflows to randomly sample (legacy/deprecated)")
 
     args = parser.parse_args()
+    if args.live and (not args.api or args.workflow_index is None):
+        parser.error("--live requires both --api and --workflow-index")
     is_dry_run = args.dry_run
 
     banner("Agentic Readiness Pipeline" + (" [DRY RUN]" if is_dry_run else " [LIVE]"))

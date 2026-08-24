@@ -21,7 +21,7 @@ PATTERNS: list[tuple[str, re.Pattern]] = [
     ("email",       re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")),
     ("bearer",      re.compile(r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)),
     ("jwt",         re.compile(r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")),
-    ("stripe_key",  re.compile(r"sk_(live|test)_[A-Za-z0-9]{20,}")),
+    ("stripe_key",  re.compile(r"sk_(live|test)_[A-Za-z0-9_-]{8,}")),
     ("api_key_hex", re.compile(r"(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])")),
     ("credit_card", re.compile(r"\b(?:\d[ -]*?){13,19}\b")),
     ("aws_key",     re.compile(r"AKIA[0-9A-Z]{16}")),

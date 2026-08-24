@@ -1,0 +1,23 @@
+{
+  "api": "ExampleCatalog",
+  "mode": "dry-run",
+  "workflow": "search_then_fetch_item",
+  "status": "completed",
+  "agentic_readiness": {
+    "score": 82,
+    "grade": "B",
+    "dimensions": {
+      "discoverability": 0.9,
+      "schema_clarity": 0.8,
+      "error_recovery": 0.7,
+      "workflow_completion": 0.85
+    }
+  },
+  "safety": {
+    "live_calls": 0,
+    "secrets_detected": 0,
+    "redactions_applied": 2
+  },
+  "note": "Synthetic, sanitized example. It is not the output of a real API evaluation."
+}
+

@@ -1,6 +1,12 @@
-# Agentic Readiness API Auditing Pipeline
+# Agentic API Readiness
 
-Evaluates how well OpenAPI-defined HTTP APIs can be autonomously navigated by an LLM agent. Uses the Model Context Protocol (MCP) to proxy tool executions dynamically.
+A safety-conscious auditing pipeline for a practical question: **can an LLM agent use an OpenAPI-defined API reliably, economically, and without leaking sensitive data?**
+
+The system turns OpenAPI operations into MCP tools, generates multi-step workflows, executes or replays them, grades the resulting traces, estimates cost and capacity, and redacts the final artifacts. It supports a fully offline dry-run for development and CI; live execution is always explicit.
+
+## Why it matters
+
+An API can be valid for human developers and still be difficult for an agent: ambiguous operation names, missing authentication context, oversized schemas, weak error messages, or unsafe trace handling can all break autonomous workflows. This project evaluates that layer before a tool is exposed to an agent.
 
 ## Architecture
 
@@ -9,23 +15,25 @@ See [PIPELINE_ARCHITECTURE.md](./PIPELINE_ARCHITECTURE.md) for full stage detail
 ```
 Stage 0        Stage 1       Stage 2       Stage 3       Stage 4       Stage 5       Stage 6
 Validate  →    Lint      →   Slice     →   Auth      →   Simulate  →   Grade     →   Redact
-Registry        Spectral      $ref deps     HTTP ping     MCP+Gemini    Score/PDF     PII scrub
+Registry        Spectral      $ref deps     HTTP ping     MCP runner    Score/report  PII scrub
 ```
 
-## Quickstart
+Each stage writes an inspectable artifact. A failure stops or degrades the run according to the selected policy instead of silently producing a misleading score.
+
+## Quick start
 
 ### 1. Requirements
 
 - Python 3.9+
 - Node.js 18+ (for Spectral CLI)
-- `jq` (install: `brew install jq` or `apt-get install jq`)
+- `jq`
 
 ### 2. Setup
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install -e ".[dev]"
 npm install -g @stoplight/spectral-cli
 ```
 
@@ -33,15 +41,16 @@ npm install -g @stoplight/spectral-cli
 
 ```bash
 cp keys.env.example keys.env
-# Fill in your actual API keys
+# Add only the credentials needed for the API you are testing.
+# The offline dry-run below needs no real credentials.
 ```
 
 ### 4. Running the Pipeline
 
-**One-command execution** via the unified CLI:
+Run the unified CLI:
 
 ```bash
-# Dry run — lint + slice + grade existing traces (no API calls)
+# Offline dry run — lint, slice, and grade fixtures; no external API calls
 python cli/run_pipeline.py --api Stripe --workflow-index 0 --dry-run
 
 # Live run — full pipeline with real API keys
@@ -51,7 +60,7 @@ python cli/run_pipeline.py --api Stripe --workflow-index 0 --live
 python cli/run_pipeline.py --live --api Stripe --workflow-index 0 --fail-on-lint --estimate-cost
 ```
 
-Output: `reports/<api_name>/workflow_<N>/pipeline_summary.json` + `agentic_readiness_report.pdf`
+Output: `reports/<api_name>/workflow_<N>/pipeline_summary.json` and, when enabled, an `agentic_readiness_report.pdf`. See a [sanitized example summary](docs/example-pipeline-summary.json).
 
 ### 5. Adding a New API
 
@@ -61,7 +70,7 @@ Drop your OpenAPI spec into `specs/`, then auto-generate a batch of targeted tes
 python pipeline/generate_workflows_batch.py specs/your_api.yaml --api-name YourAPI -n 20
 ```
 
-This uses `gemini-3.1-pro-preview` to read the spec and generate multi-step testing prompts in small valid chunks (handling rate limits). Validate with:
+Workflow generation uses a configured model to read the spec and propose focused multi-step tests. Generated workflows must be validated before execution:
 
 ```bash
 python pipeline/validate_workflows.py
@@ -94,17 +103,26 @@ python pipeline/capacity_planner.py
 python -m pipeline.cost_estimator
 ```
 
-## Development & Testing
+## Safety defaults
+
+- `--dry-run` is the development and CI default.
+- `--live` is required before any real endpoint is called.
+- `keys.env` and common secret formats are blocked by pre-commit and CI checks.
+- Trace/report stages redact likely credentials and personal data.
+- Example credentials are empty placeholders; no production keys belong in the repository.
+
+Read the [operator runbook](RUNBOOK.md) before a live evaluation.
+
+## Development and testing
 
 ```bash
-# Run all tests (55 tests)
+# Run the complete test suite
 pytest tests/ -v
 
 # Run only pipeline module tests
 pytest tests/test_pipeline.py -v
 
 # Install pre-commit hooks for secret protection
-pip install pre-commit
 pre-commit install
 ```
 
@@ -122,7 +140,20 @@ pre-commit install
 | `RUNBOOK.md`               | Operator runbook with go/no-go checklist                                            |
 | `PIPELINE_ARCHITECTURE.md` | Full architecture documentation                                                     |
 
-## Further Reading
+CI performs secret scanning across every tracked file, OpenAPI linting, unit/pipeline tests, and an offline CLI smoke run.
+
+## Limitations
+
+- A high readiness score does not prove an API or agent is secure.
+- Simulation quality depends on workflow coverage and the behavior of the selected model.
+- Live endpoints can change independently of their OpenAPI specification.
+- The included third-party specifications and workflow fixtures are examples; review their terms and authorization requirements before use.
+
+## Further reading
 
 - [RUNBOOK.md](./RUNBOOK.md) — Operator runbook, troubleshooting, go/no-go decision matrix
 - [PIPELINE_ARCHITECTURE.md](./PIPELINE_ARCHITECTURE.md) — Detailed stage-by-stage architecture
+
+## Author
+
+[Igor Kołodziej](https://igor-kolodziej.github.io/) · [LinkedIn](https://www.linkedin.com/in/igor-kolodziej/)

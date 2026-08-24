@@ -85,6 +85,17 @@ def estimate_from_workflows_dir(dir_path: str = "workflows/registry",
     return estimate_cost(len(workflows), include_advisory)
 
 
+def estimate_from_workflows_file(file_path: str,
+                                 include_advisory: bool = True) -> CostEstimate:
+    """Load one workflow JSON array and return a cost estimate."""
+    path = Path(file_path)
+    with path.open(encoding="utf-8") as handle:
+        workflows = json.load(handle)
+    if not isinstance(workflows, list):
+        raise ValueError(f"{path} must contain a JSON array")
+    return estimate_cost(len(workflows), include_advisory)
+
+
 if __name__ == "__main__":
     est = estimate_from_workflows_dir()
     print(est.format())

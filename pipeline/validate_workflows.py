@@ -83,12 +83,13 @@ def validate_workflows(workflows_dir: str | Path = WORKFLOWS_DIR,
     specs_dir = Path(specs_dir)
     errors: list[ValidationError] = []
 
-    # 1. Directory exists.
+    # 1. Source exists. Accept either a registry directory or one JSON file.
     if not workflows_dir.exists():
-        return [ValidationError(0, "N/A", f"Directory not found: {workflows_dir}")]
+        return [ValidationError(0, "N/A", f"Workflow source not found: {workflows_dir}")]
 
     workflows = []
-    for wf_file in workflows_dir.glob("*_workflows.json"):
+    workflow_files = [workflows_dir] if workflows_dir.is_file() else list(workflows_dir.glob("*_workflows.json"))
+    for wf_file in workflow_files:
         try:
             with open(wf_file) as f:
                 data = json.load(f)
@@ -103,7 +104,7 @@ def validate_workflows(workflows_dir: str | Path = WORKFLOWS_DIR,
         return [ValidationError(0, "N/A", "workflows registry is empty — add at least one workflow")]
 
     # 2. Per-workflow validation.
-    seen_names: set[str] = set()
+    seen_workflows: set[str] = set()
 
     for idx, wf in enumerate(workflows):
         name = wf.get("api_name", f"workflow[{idx}]")
@@ -114,7 +115,12 @@ def validate_workflows(workflows_dir: str | Path = WORKFLOWS_DIR,
             errors.append(ValidationError(idx, name, f"Missing required field(s): {', '.join(sorted(missing))}"))
             continue
 
-        # (Removed legacy duplicate api_name check since registry holds multiple workflows per API)
+        # Multiple workflows may target the same API, but exact duplicate
+        # definitions add no coverage and usually indicate generation drift.
+        fingerprint = json.dumps(wf, sort_keys=True, separators=(",", ":"))
+        if fingerprint in seen_workflows:
+            errors.append(ValidationError(idx, name, "Duplicate workflow definition"))
+        seen_workflows.add(fingerprint)
 
         # spec_file exists.
         spec_path = specs_dir / wf["spec_file"]
@@ -198,7 +204,8 @@ def add_workflow_to_file(workflow: dict,
     """Append a workflow entry to its registry file."""
     workflows_dir = Path(workflows_dir)
     api_name = workflow["api_name"]
-    wf_path = workflows_dir / f"{api_name}_workflows.json"
+    wf_path = workflows_dir if workflows_dir.suffix == ".json" else workflows_dir / f"{api_name}_workflows.json"
+    wf_path.parent.mkdir(parents=True, exist_ok=True)
 
     if wf_path.exists():
         with open(wf_path) as f:

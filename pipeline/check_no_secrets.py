@@ -18,7 +18,7 @@ BLOCKED_FILENAMES = {"keys.env", ".env", ".env.local", ".env.production"}
 
 # Patterns that indicate a leaked secret (applied to file content).
 SECRET_PATTERNS: list[tuple[str, re.Pattern]] = [
-    ("Stripe secret key",  re.compile(r"sk_(live|test)_[A-Za-z0-9]{20,}")),
+    ("Stripe secret key",  re.compile(r"sk_(live|test)_[A-Za-z0-9_-]{8,}")),
     ("AWS access key",     re.compile(r"AKIA[0-9A-Z]{16}")),
     ("Generic Bearer tok", re.compile(r"Bearer\s+[A-Za-z0-9\-._~+/]{20,}=*")),
     ("JWT token",          re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.")),

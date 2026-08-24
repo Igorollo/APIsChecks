@@ -4,7 +4,6 @@ repos:
     rev: v1.4.0
     hooks:
       - id: detect-secrets
-        args: ['--baseline', '.secrets.baseline']
         exclude: 'keys\.env\.example'
 
   # Custom check: block keys.env and known key patterns

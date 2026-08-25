@@ -1,12 +1,12 @@
 # Agentic API Readiness
 
-A safety-conscious auditing pipeline for a practical question: **can an LLM agent use an OpenAPI-defined API reliably, economically, and without leaking sensitive data?**
+This project checks a practical question: **how well can an LLM agent use an API described by OpenAPI?**
 
-The system turns OpenAPI operations into MCP tools, generates multi-step workflows, executes or replays them, grades the resulting traces, estimates cost and capacity, and redacts the final artifacts. It supports a fully offline dry-run for development and CI; live execution is always explicit.
+It turns OpenAPI operations into MCP tools, builds multi-step test workflows, runs or replays them, and grades the traces. It can also estimate cost and remove likely secrets or personal data from its reports. The dry run works offline; live execution must be requested explicitly.
 
-## Why it matters
+## The problem
 
-An API can be valid for human developers and still be difficult for an agent: ambiguous operation names, missing authentication context, oversized schemas, weak error messages, or unsafe trace handling can all break autonomous workflows. This project evaluates that layer before a tool is exposed to an agent.
+A valid OpenAPI specification can still be difficult for an agent to use. Operation names may be unclear, authentication details may be missing, schemas may be too large, and error messages may not explain what went wrong. This repository checks those failure points before the API is exposed to an agent.
 
 ## Architecture
 

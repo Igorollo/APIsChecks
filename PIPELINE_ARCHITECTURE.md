@@ -1,6 +1,6 @@
 # Agentic Readiness Pipeline Architecture
 
-This document describes the end-to-end architecture and execution flow of the Agentic Readiness API Auditing Pipeline. The goal is to evaluate how well public HTTP APIs (defined via OpenAPI schemas) can be autonomously navigated and utilized by an LLM agent without human intervention.
+This file explains how the project moves from an OpenAPI specification to a graded test report. The pipeline checks whether an LLM agent can complete multi-step API tasks through MCP and records where it fails.
 
 ---
 
@@ -59,12 +59,12 @@ This document describes the end-to-end architecture and execution flow of the Ag
 - **Output**: `reports/<api_name>/workflow_<N>/agentic_readiness_report.pdf` with score breakdown.
 
 ### Stage 6: Trace Redaction (`pipeline/redact.py`)
-- **Purpose**: To completely sanitize the agent's interaction logs, ensuring that no sensitive user data, PII, or authentic API keys are ever committed to version control, exposed in PDF reports, or leaked in logs shared with third parties.
+- **Purpose**: Remove common credentials and personal-data patterns from the agent's interaction logs before reports are shared or committed.
 - **How it Works**: 
   - It opens each `JSONL` trace file in `traces/` and processes it line-by-line.
   - **Regex Scanning**: It scans all string values for recognizable patterns like email addresses, Stripe API keys (`sk_live_...`), JSON Web Tokens (JWTs), and credit card numbers, replacing them with generic tags like `[REDACTED_EMAIL]`.
   - **Key-Based Filtering**: It recursively traverses the JSON dictionaries. If it finds any JSON key that implies sensitive data (e.g., `password`, `secret`, `token`, `api_key`), it completely overwrites the value with `[REDACTED]`.
-- **Output**: Trace files safely sanitized and overwritten in-place.
+- **Output**: Redacted trace files, overwritten in place. Pattern-based redaction can miss unusual values, so reports still need review before they are shared.
 
 ---
 

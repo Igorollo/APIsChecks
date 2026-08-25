@@ -14,7 +14,7 @@ See [PIPELINE_ARCHITECTURE.md](./PIPELINE_ARCHITECTURE.md) for full stage detail
 
 ```
 Stage 0        Stage 1       Stage 2       Stage 3       Stage 4       Stage 5       Stage 6
-Validate  →    Lint      →   Slice     →   Auth      →   Simulate  →   Grade     →   Redact
+Validate  ->   Lint      ->  Slice     ->  Auth      ->  Simulate  ->  Grade     ->  Redact
 Registry        Spectral      $ref deps     HTTP ping     MCP runner    Score/report  PII scrub
 ```
 
@@ -50,10 +50,10 @@ cp keys.env.example keys.env
 Run the unified CLI:
 
 ```bash
-# Offline dry run — lint, slice, and grade fixtures; no external API calls
+# Offline dry run: lint, slice, and grade fixtures; no external API calls
 python cli/run_pipeline.py --api Stripe --workflow-index 0 --dry-run
 
-# Live run — full pipeline with real API keys
+# Live run: full pipeline with real API keys
 python cli/run_pipeline.py --api Stripe --workflow-index 0 --live
 
 # With options
@@ -151,9 +151,9 @@ CI performs secret scanning across every tracked file, OpenAPI linting, unit/pip
 
 ## Further reading
 
-- [RUNBOOK.md](./RUNBOOK.md) — Operator runbook, troubleshooting, go/no-go decision matrix
-- [PIPELINE_ARCHITECTURE.md](./PIPELINE_ARCHITECTURE.md) — Detailed stage-by-stage architecture
+- [RUNBOOK.md](./RUNBOOK.md): operator runbook, troubleshooting, and go/no-go decision matrix
+- [PIPELINE_ARCHITECTURE.md](./PIPELINE_ARCHITECTURE.md): detailed stage-by-stage architecture
 
 ## Author
 
-[Igor Kołodziej](https://igor-kolodziej.github.io/) · [LinkedIn](https://www.linkedin.com/in/igor-kolodziej/)
+[Igor Kołodziej](https://igor-kolodziej.github.io/) | [LinkedIn](https://www.linkedin.com/in/igor-kolodziej/)

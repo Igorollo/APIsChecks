@@ -4,7 +4,7 @@ This document describes the end-to-end architecture and execution flow of the Ag
 
 ---
 
-## 🏗 Pipeline Stages
+## Pipeline Stages
 
 > Run the full pipeline via: `python cli/run_pipeline.py --api MyAPI --workflow-index 0 --live`
 
@@ -16,7 +16,7 @@ This document describes the end-to-end architecture and execution flow of the Ag
   python pipeline/generate_workflows_batch.py specs/new_api.yaml --api-name MyAPI -n 20
   ```
   Uses `gemini-3.1-pro-preview` to read the spec, select clustered groups of endpoints, and auto-generate multiple multi-step branching prompts in batches handling rate-limits dynamically.
-- **Schema Validation (`pipeline/validate_workflows.py`)**: Ensures the `workflows/registry/` files are well-formed — checks required fields, spec file existence, endpoint presence, duplicates, and prompt quality.
+- **Schema Validation (`pipeline/validate_workflows.py`)**: Ensures the `workflows/registry/` files are well-formed by checking required fields, spec file existence, endpoint presence, duplicates, and prompt quality.
 - **Output**: Validated JSON arrays in the registry. These files can be written entirely manually by humans, or it can be a mix of manual entries and auto-generated entries from the LLM generator.
 
 ### Stage 1: Semantic Linting (`run_lint.sh` / `pipeline/lint_wrapper.py`)
@@ -40,14 +40,14 @@ This document describes the end-to-end architecture and execution flow of the Ag
 ### Stage 3: Auth Pre-Flight Validation (`validate_keys.py`)
 - **Action**: Parses `securitySchemes` from sliced specs. Discovers required auth (Bearer, API Key, Basic).
 - **Environment Generation**: Dynamically generates `keys.env.example` listing required keys.
-- **HTTP Ping**: Reads active keys from `keys.env`, executes lightweight HTTP GET to validate. 401/403 → pipeline halts.
+- **HTTP Ping**: Reads active keys from `keys.env` and executes a lightweight HTTP GET request. A 401 or 403 response stops the pipeline.
 
 ### Stage 4: MCP Simulation Loop (`mcp_runner.py`)
 - **Action**: Core LLM interaction layer. Iterates workflows, spawns local MCP servers via `mcp-openapi-proxy`.
 - **Auth Injection (`mcp_proxy_wrapper.py`)**: Patched wrapper that fixes `mcp-openapi-proxy` query parameter bugs and injects API keys correctly. Custom headers (e.g., Notion's `Notion-Version`) passed via `EXTRA_HEADERS`.
 - **Agentic Loop**: Binds sliced tools to Gemini (`gemini-3-flash-preview`). LLM iterates in a tool-calling loop.
 - **Failsafe**: Hard-stop after 5 sequential HTTP errors (4xx/5xx) to prevent infinite hallucination loops.
-- **Output**: Full JSONL telemetry in `traces/<api_name>/workflow_<N>/<api_name>_trace.jsonl` — thoughts, steps, tokens, HTTP payloads.
+- **Output**: Full JSONL telemetry in `traces/<api_name>/workflow_<N>/<api_name>_trace.jsonl`, including thoughts, steps, tokens, and HTTP payloads.
 
 ### Stage 5: Agentic Readiness Grader (`ax_grader.py`)
 - **Action**: Automated judge parsing JSONL trace telemetry.
@@ -55,7 +55,7 @@ This document describes the end-to-end architecture and execution flow of the Ag
   - **Hallucination Loop**: LLM calling same non-existent parameters repeatedly
   - **Pagination Trap**: LLM stuck navigating `next_cursor` lists without filters
   - **Payload Crash**: Failed to format nested dicts, causing 400 errors
-- **Scoring**: 0–100 `Agentic Readiness Score` per API.
+- **Scoring**: `Agentic Readiness Score` from 0 to 100 for each API.
 - **Output**: `reports/<api_name>/workflow_<N>/agentic_readiness_report.pdf` with score breakdown.
 
 ### Stage 6: Trace Redaction (`pipeline/redact.py`)
@@ -68,7 +68,7 @@ This document describes the end-to-end architecture and execution flow of the Ag
 
 ---
 
-## 🛡 Safety & Cost Controls
+## Safety and Cost Controls
 
 ### Secret Protection
 - **Pre-commit hooks** (`.pre-commit-config.yaml`): `detect-secrets` + custom `pipeline/check_no_secrets.py` block API keys from git.
@@ -81,11 +81,11 @@ This document describes the end-to-end architecture and execution flow of the Ag
 
 ### Cost Estimation (`pipeline/cost_estimator.py`)
 - Per-audit cost estimates with per-stage and per-model pricing.
-- Typical 4-workflow audit: ~$0.01–0.05.
+- Typical 4-workflow audit: approximately $0.01-$0.05.
 
 ---
 
-## ⚠️ Known Limitations & Exceptions
+## Known Limitations and Exceptions
 
 1. **Proxy Framework Hardcoding:** `mcp-openapi-proxy` is fragile with advanced auth. Mitigated by `mcp_proxy_wrapper.py`, but AWS sigv4 or complex signature auth will need deep extensions.
 
@@ -95,34 +95,34 @@ This document describes the end-to-end architecture and execution flow of the Ag
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```
 check_APIs/
-├── cli/
-│   └── run_pipeline.py          # Unified CLI entrypoint (--dry-run / --live)
-├── pipeline/
-│   ├── redact.py                # PII/secret redaction
-│   ├── model_policy.py          # Flash/Pro model selection + prompts
-│   ├── cost_estimator.py        # Per-audit cost estimates
-│   ├── lint_wrapper.py          # Python wrapper for Spectral CLI
-│   ├── check_no_secrets.py      # Pre-commit secret scanner
-│   ├── validate_workflows.py    # registry schema validator
-│   └── generate_workflows_batch.py # Scalable LLM-powered batch workflow generator
-├── specs/                       # Raw OpenAPI specs
-│   └── sliced/                  # Slicer output
-├── traces/                      # JSONL telemetry (gitignored)
-├── reports/                     # PDF reports + JSON summaries (gitignored)
-├── tests/                       # Pytest suite (55 tests)
-├── slice_specs.py               # Schema slicer
-├── validate_keys.py             # Auth pre-flight checker
-├── mcp_runner.py                # MCP + Gemini agentic loop
-├── mcp_proxy_wrapper.py         # Auth injection wrapper
-├── ax_grader.py                 # Trace grader + PDF reporter
-├── run_lint.sh                  # Spectral lint runner (bash)
-├── workflows/                   # Workflow definitions (registry)
-├── .spectral.yaml               # Spectral ruleset
-├── .pre-commit-config.yaml      # Pre-commit hooks
-├── RUNBOOK.md                   # Operator runbook
-└── PIPELINE_ARCHITECTURE.md     # This file
++-- cli/
+|   +-- run_pipeline.py          # Unified CLI entrypoint (--dry-run / --live)
++-- pipeline/
+|   +-- redact.py                # PII/secret redaction
+|   +-- model_policy.py          # Flash/Pro model selection + prompts
+|   +-- cost_estimator.py        # Per-audit cost estimates
+|   +-- lint_wrapper.py          # Python wrapper for Spectral CLI
+|   +-- check_no_secrets.py      # Pre-commit secret scanner
+|   +-- validate_workflows.py    # Registry schema validator
+|   +-- generate_workflows_batch.py # Scalable LLM-powered batch workflow generator
++-- specs/                       # Raw OpenAPI specs
+|   +-- sliced/                  # Slicer output
++-- traces/                      # JSONL telemetry (gitignored)
++-- reports/                     # PDF reports + JSON summaries (gitignored)
++-- tests/                       # Pytest suite (65 tests)
++-- slice_specs.py               # Schema slicer
++-- validate_keys.py             # Auth pre-flight checker
++-- mcp_runner.py                # MCP + Gemini agentic loop
++-- mcp_proxy_wrapper.py         # Auth injection wrapper
++-- ax_grader.py                 # Trace grader + PDF reporter
++-- run_lint.sh                  # Spectral lint runner (bash)
++-- workflows/                   # Workflow definitions (registry)
++-- .spectral.yaml               # Spectral ruleset
++-- .pre-commit-config.yaml      # Pre-commit hooks
++-- RUNBOOK.md                   # Operator runbook
++-- PIPELINE_ARCHITECTURE.md     # This file
 ```

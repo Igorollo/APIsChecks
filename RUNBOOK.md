@@ -1,4 +1,4 @@
-# Agentic Readiness Pipeline — Operator Runbook
+# Agentic Readiness Pipeline - Operator Runbook
 
 ## Pre-requisites
 
@@ -99,13 +99,13 @@ python cli/run_pipeline.py --api Stripe --workflow-index 0 --live --skip-redact
 
 | Criterion                           | Threshold      | Status |
 | ----------------------------------- | -------------- | ------ |
-| Dry run exits 0                     | Required       | ☐      |
-| All tests pass (`pytest tests/ -v`) | Required       | ☐      |
-| Auth pre-flight passes (no 401/403) | Required       | ☐      |
-| Average Agentic Readiness Score     | ≥ 60/100       | ☐      |
-| No unredacted PII in traces         | Required       | ☐      |
-| Cost estimate within budget         | < $5 per audit | ☐      |
-| Pre-commit hooks installed          | Required       | ☐      |
+| Dry run exits 0                     | Required       | [ ]    |
+| All tests pass (`pytest tests/ -v`) | Required       | [ ]    |
+| Auth pre-flight passes (no 401/403) | Required       | [ ]    |
+| Average Agentic Readiness Score     | >= 60/100      | [ ]    |
+| No unredacted PII in traces         | Required       | [ ]    |
+| Cost estimate within budget         | < $5 per audit | [ ]    |
+| Pre-commit hooks installed          | Required       | [ ]    |
 
 **Decision**: Proceed to paid pilot ONLY when all "Required" items are checked.
 
@@ -115,7 +115,7 @@ python cli/run_pipeline.py --api Stripe --workflow-index 0 --live --skip-redact
 - **Escalation**: Gemini Pro for complex failures (max 3 calls per audit)
 - **Workflow generation**: Gemini 3.1 Pro Preview (one-time per new API)
 - **Run estimate**: `python -m pipeline.cost_estimator`
-- **Typical 4-workflow audit**: ~$0.01–0.05
+- **Typical 4-workflow audit**: approximately $0.01-$0.05
 
 ## Secret Protection
 
@@ -140,7 +140,7 @@ pre-commit install
 | `ModuleNotFoundError`           | Activate venv: `source .venv/bin/activate && pip install -e .`       |
 | Auth returns 401/403            | Rotate key in `keys.env`, re-run `python validate_keys.py`           |
 | Runner hangs                    | Check `traces/` for last JSONL entry; likely rate-limited            |
-| Score is 0                      | Review trace for `hard_stop` — agent hit 5 consecutive errors        |
+| Score is 0                      | Review trace for `hard_stop`; agent hit 5 consecutive errors         |
 | LLM generates invalid endpoints | Generator auto-strips method prefixes; check spec has expected paths |
 | Registry validation error       | Run `python pipeline/validate_workflows.py` for details              |
 | LLM generates invalid endpoints | Generator auto-strips method prefixes; check spec has expected paths |
